@@ -21,7 +21,8 @@ end
 -- info: from FontList:getFaceInfo()
 function Fonts.isJapanese(info, face)
     -- The CJK families have all the characters, but regional shapes
-    return info.langs and info.langs.ja ~= nil
+    -- (Fonts of the Kindle may lack a few rare characters, hence not be known as Japanese)
+    return (info.langs and info.langs.ja ~= nil or face:find("Tsuku") ~= nil or face:find("Mincho") ~= nil)
         and not face:find("CJK [HKST][KRC]") and not face:find("Mono CJK")
 end
 

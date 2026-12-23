@@ -292,7 +292,7 @@ function ReaderFont:onSetLineSpace(space)
     space = math.max(30, math.min(space, 400))
     self.configurable.line_spacing = space
     self.ui.document:setInterlineSpacePercent(space)
-    self.ui:handleEvent(Event:new("UpdatePos"))
+    self.ui:handleEvent(Event:new("ApplyStyleSheet")) -- (depends on it, see lite/linespace.lua)
     Notification:notify(T(_("Line spacing set to: %1%."), space))
     return true
 end

@@ -1346,6 +1346,7 @@ function FileManager:showFiles(path, focused_file, selected_files)
         selected_files = selected_files,
     }
     UIManager:show(file_manager)
+    require("lite/library").onFileManagerShown(file_manager)
 end
 
 --- A shortcut to execute mv.

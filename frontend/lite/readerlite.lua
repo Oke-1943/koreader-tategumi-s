@@ -10,6 +10,7 @@ local EventListener = require("ui/widget/eventlistener")
 local Fonts = require("lite/fonts")
 local FullImage = require("lite/fullimage")
 local ImageBook = require("lite/imagebook")
+local LineSpace = require("lite/linespace")
 local Ruby = require("lite/ruby")
 local Spread = require("lite/spread")
 
@@ -36,6 +37,7 @@ function ReaderLite:getCss()
     if self.horizontal then
         css = css .. "\n" .. HORIZONTAL_CSS
     end
+    css = css .. "\n" .. LineSpace.getCss(self.line_heights, self.document.configurable.line_spacing)
     css = css .. "\n" .. ImageBook.getImagePagesCss(self.image_pages)
     return css
 end
@@ -50,6 +52,10 @@ function ReaderLite:onDocSettingsLoad(config)
         config:saveSetting("lite_images", ImageBook.findImagePages(self.document.file))
     end
     self.image_pages = config:readSetting("lite_images") or {}
+    if config:hasNot("lite_line_heights") then
+        config:saveSetting("lite_line_heights", LineSpace.read(self.document.file))
+    end
+    self.line_heights = config:readSetting("lite_line_heights")
     self.horizontal = config:isTrue("lite_horizontal")
     -- Comics use the whole screen, unless asked otherwise
     if self:isComic() or self.is_image_book then

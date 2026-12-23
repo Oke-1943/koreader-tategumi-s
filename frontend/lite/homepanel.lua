@@ -2,6 +2,7 @@
 
 local Device = require("device")
 local Event = require("ui/event")
+local Library = require("lite/library")
 local Panel = require("lite/panel")
 local UIManager = require("ui/uimanager")
 local common = require("lite/commonrows")
@@ -12,8 +13,52 @@ local HomePanel = {}
 function HomePanel.show(ui)
     local panel
     local function rows_func()
-        local rows = {}
-        if ui.coverbrowser then
+        local rows = { {
+            choice = tr("Shelf", "本棚"),
+            options = { { tr("Folders", "フォルダ"), false }, { tr("Library", "ライブラリ"), true } },
+            get = Library.isActive,
+            set = function(value)
+                panel:onClose()
+                if value then Library.enter(ui) else Library.leave() end
+            end,
+        } }
+        local in_library = Library.isActive()
+        if in_library then
+            table.insert(rows, {
+                link = tr("Folders", "対象フォルダ"),
+                get = function() return tr("Choose", "選ぶ") end,
+                tap = function() Library.showFolders(ui) end,
+            })
+        end
+        if ui.coverbrowser and (in_library or ui.file_chooser.display_mode_type == "mosaic") then
+            local columns = ui.file_chooser.nb_cols_portrait
+            local function change(by)
+                local value = columns + by
+                return value >= 2 and value <= 8 and function()
+                    ui.coverbrowser.setColumns(value)
+                    ui.file_chooser.nb_cols_portrait = nil -- (use the ones of the class)
+                    ui.file_chooser.nb_rows_portrait = nil
+                    ui.file_chooser.nb_cols_landscape = nil
+                    ui.file_chooser.nb_rows_landscape = nil
+                    if in_library then
+                        Library.show(ui)
+                        -- Keep the panel above
+                        UIManager:close(panel)
+                        panel.closed = false
+                        UIManager:show(panel)
+                    else
+                        ui.file_chooser:updateItems()
+                    end
+                end or nil
+            end
+            table.insert(rows, {
+                step = tr("Cover size", "表紙の大きさ"),
+                get = function() return ("%d%s"):format(columns, tr(" per row", "冊／行")) end,
+                dec = change(1),
+                inc = change(-1),
+            })
+        end
+        if ui.coverbrowser and not in_library then
             table.insert(rows, {
                 choice = tr("This folder", "フォルダ表示"),
                 options = {
@@ -28,7 +73,7 @@ function HomePanel.show(ui)
                 end,
             })
         end
-        table.insert(rows, {
+        if not in_library then table.insert(rows, {
             choice = tr("Sort by", "並び順"),
             options = {
                 { tr("Name", "名前"), "strcoll" },
@@ -37,7 +82,7 @@ function HomePanel.show(ui)
             },
             get = function() return G_reader_settings:readSetting("collate") or "strcoll" end,
             set = function(value) ui:handleEvent(Event:new("SetSortBy", value)) end,
-        })
+        }) end
         table.insert(rows, common.sizeRow(function() return panel end))
         if Device:hasColorScreen() then
             table.insert(rows, {
@@ -65,7 +110,9 @@ function HomePanel.show(ui)
             { tr("Recent", "最近の本"), function() ui:handleEvent(Event:new("ShowHist")) end },
             { tr("Favorites", "お気に入り"), function() ui:handleEvent(Event:new("ShowColl")) end },
             { tr("Find a book", "本を探す"), function() ui:handleEvent(Event:new("ShowFileSearch")) end },
-            { tr("Files", "ファイル"), function() ui:onShowPlusMenu() end },
+            Library.isActive()
+                and { tr("Rescan", "本を更新"), function() Library.refresh(ui) end }
+                or { tr("Files", "ファイル"), function() ui:onShowPlusMenu() end },
             { tr("Commands", "コマンド"), function() require("lite/commands").show(ui) end },
             { tr("Exit", "終了"), function() ui.menu:exitOrRestart() end },
         },

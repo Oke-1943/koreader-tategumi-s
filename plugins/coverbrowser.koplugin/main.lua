@@ -546,13 +546,45 @@ function CoverBrowser:genMultipleRefreshBookInfoButton(close_dialog_toggle_selec
     }
 end
 
+-- Grid for a number of columns in portrait, with covers of about the same size in landscape
+function CoverBrowser.getGrid(columns)
+    local Screen = require("device").screen
+    local short = math.min(Screen:getWidth(), Screen:getHeight())
+    local long = math.max(Screen:getWidth(), Screen:getHeight())
+    local cell_height = short / columns * 1.35
+    local function round(value) return math.max(1, math.floor(value + 0.5)) end
+    return columns, round(long * 0.9 / cell_height),
+        round(columns * long / short), round(short * 0.85 / cell_height)
+end
+
+function CoverBrowser.setColumns(columns)
+    local values = { CoverBrowser.getGrid(columns) }
+    for i, name in ipairs{ "nb_cols_portrait", "nb_rows_portrait", "nb_cols_landscape", "nb_rows_landscape" } do
+        BookInfoManager:saveSetting(name, values[i])
+        FileChooser[name] = values[i]
+    end
+end
+
+-- Show the covers of the books of any menu
+function CoverBrowser.setupBookMenu(menu)
+    local CoverMenu = require("covermenu")
+    local MosaicMenu = require("mosaicmenu")
+    CoverBrowser.initGrid(menu, "mosaic_image")
+    menu.updateItems = CoverMenu.updateItems
+    menu.onCloseWidget = CoverMenu.onCloseWidget
+    menu._recalculateDimen = MosaicMenu._recalculateDimen
+    menu._updateItemsBuildUI = MosaicMenu._updateItemsBuildUI
+    menu._do_cover_images = true
+    menu._do_hint_opened = true
+end
+
 function CoverBrowser.initGrid(menu, display_mode)
     if menu == nil then return end
     if menu.nb_cols_portrait == nil then
-        menu.nb_cols_portrait  = BookInfoManager:getSetting("nb_cols_portrait") or 3
-        menu.nb_rows_portrait  = BookInfoManager:getSetting("nb_rows_portrait") or 3
-        menu.nb_cols_landscape = BookInfoManager:getSetting("nb_cols_landscape") or 4
-        menu.nb_rows_landscape = BookInfoManager:getSetting("nb_rows_landscape") or 2
+        menu.nb_cols_portrait  = BookInfoManager:getSetting("nb_cols_portrait") or CoverBrowser.getGrid(4)
+        menu.nb_rows_portrait  = BookInfoManager:getSetting("nb_rows_portrait") or select(2, CoverBrowser.getGrid(4))
+        menu.nb_cols_landscape = BookInfoManager:getSetting("nb_cols_landscape") or select(3, CoverBrowser.getGrid(4))
+        menu.nb_rows_landscape = BookInfoManager:getSetting("nb_rows_landscape") or select(4, CoverBrowser.getGrid(4))
         -- initial List mode files_per_page will be calculated and saved by ListMenu on the first drawing
         menu.files_per_page = BookInfoManager:getSetting("files_per_page")
     end

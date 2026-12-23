@@ -275,7 +275,7 @@ function FileChooser:genItemTable(dirs, files, path)
         end
         if self.show_current_dir_for_hold then
             table.insert(item_table, 1, {
-                text = _("Long-press here to choose current folder"),
+                text = require("lite/tr")("Choose this folder", "このフォルダを選ぶ"),
                 bold = true,
                 path = path.."/.",
             })

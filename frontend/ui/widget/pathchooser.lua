@@ -7,6 +7,7 @@ local ffiUtil = require("ffi/util")
 local lfs = require("libs/libkoreader-lfs")
 local util = require("util")
 local _ = require("gettext")
+local tr = require("lite/tr")
 local N_ = _.ngettext
 local T = ffiUtil.template
 
@@ -66,7 +67,7 @@ end
 function PathChooser:onMenuSelect(item)
     local path = item.path
     if path:sub(-2, -1) == "/." then -- with show_current_dir_for_hold
-        if not Device:isTouchDevice() and self.select_directory then -- let non-touch device can select the folder
+        if self.select_directory then
             return self:onMenuHold(item)
         end
         -- Don't navigate to same directory
@@ -130,7 +131,7 @@ function PathChooser:onMenuHold(item)
                              "\n" .. T(_("Last modified: %1"), lastmod) .. "\n"
         end
     elseif attr.mode == "directory" then
-        title = _("Choose this folder?") .. "\n\n" .. BD.dirpath(path) .. "\n"
+        title = tr("Choose this folder?", "このフォルダを選びますか？") .. "\n\n" .. BD.dirpath(path) .. "\n"
     else -- just in case we get something else
         title = _("Choose this path?") .. "\n\n" .. BD.path(path) .. "\n"
     end
