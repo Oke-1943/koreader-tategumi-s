@@ -6,6 +6,7 @@ leaves the text visible above it while settings are changed.
     { step = "Label", get = func, dec = func|nil, inc = func|nil, tap = func|nil }
     { choice = "Label", get = func, options = { { "Text", value }, ... }, set = func(value) }
     { link = "Label", get = func, tap = func }
+`header_func`, optional, returns a widget shown above the rows.
 `nav` is an array of { "Text", func } shown at the bottom.
 
 Nothing is animated, and only the area of the sheet is refreshed.
@@ -35,6 +36,7 @@ local Screen = Device.screen
 local Panel = InputContainer:extend{
     name = "lite_panel",
     rows_func = nil,
+    header_func = nil,
     nav = nil,
     -- Changes needing the document to be laid out again are grouped: tapping "+"
     -- three times renders the book once.
@@ -63,6 +65,7 @@ function Panel:build()
     end
 
     local rows = self.rows_func()
+    local header = self.header_func and self.header_func(self)
     -- Everything is measured in units of a 6" screen: two columns as soon as each
     -- of them is still comfortable (large or rotated screens).
     local unit_width = screen_w / Screen:scaleBySize(100) * 100
@@ -74,7 +77,7 @@ function Panel:build()
     self.nav_height = Screen:scaleBySize(44)
     -- Never let the sheet outgrow the screen (landscape)
     self.row_height = math.min(Screen:scaleBySize(38),
-        math.floor((screen_h - self.nav_height - 6 * padding) / per_column))
+        math.floor((screen_h - self.nav_height - 6 * padding - (header and header:getSize().h or 0)) / per_column))
 
     local body = HorizontalGroup:new{ align = "top" }
     for column = 1, columns do
@@ -98,7 +101,7 @@ function Panel:build()
                 background = Blitbuffer.COLOR_BLACK,
                 dimen = Geom:new{ w = screen_w, h = Size.line.thick },
             },
-            VerticalSpan:new{ width = padding },
+            header or VerticalSpan:new{ width = padding },
             body,
             VerticalSpan:new{ width = padding },
             LineWidget:new{

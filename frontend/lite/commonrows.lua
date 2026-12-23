@@ -26,6 +26,25 @@ function common.lightRows(ui)
     } }
 end
 
+-- Android: for the whole app
+function common.orientationRows(get_panel)
+    local Rotation = require("lite/androidrotation")
+    if not Rotation.isSupported() then return {} end
+    return { {
+        choice = tr("Screen", "画面の向き"),
+        options = {
+            { tr("System", "端末に従う"), "auto" },
+            { tr("Portrait", "縦"), "portrait" },
+            { tr("Landscape", "横"), "landscape" },
+        },
+        get = Rotation.get,
+        set = function(value)
+            get_panel():onClose() -- everything is going to be laid out again
+            Rotation.set(value)
+        end,
+    } }
+end
+
 function common.sizeRow(get_panel)
     local step = Scale.getStep()
     local function change(by)

@@ -214,6 +214,7 @@ function ReaderView:paintTo(bb, x, y)
             return
         end
     end
+    local covered = require("lite/fullimage").paint(self.ui, bb, x, y)
 
     -- mark last read area of overlapped pages
     if not self.dim_area:isEmpty() and self:isOverlapAllowed() then
@@ -250,7 +251,7 @@ function ReaderView:paintTo(bb, x, y)
         self.dogear:paintTo(bb, x, y)
     end
     -- paint footer
-    if self.footer_visible then
+    if self.footer_visible and not covered then
         self.footer:paintTo(bb, x, y)
     end
     -- paint top left corner indicator

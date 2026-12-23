@@ -51,6 +51,9 @@ function HomePanel.show(ui)
                 end,
             })
         end
+        for _, row in ipairs(common.orientationRows(function() return panel end)) do
+            table.insert(rows, row)
+        end
         for _, row in ipairs(common.lightRows(ui)) do
             table.insert(rows, row)
         end

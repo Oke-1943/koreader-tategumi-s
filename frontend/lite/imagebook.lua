@@ -46,8 +46,18 @@ function ImageBook.detect(file)
     return page_count >= 8 and image_count >= page_count * 0.8 and page_size / page_count < 2500
 end
 
--- Pages with nothing but one image, in other books. They are found by their position
--- in the reading order, which is also the number in the id of each DocFragment.
+-- Path of a file from another one's folder
+local function resolve(dir, href)
+    local path = dir .. href:gsub("[#?].*$", ""):gsub("%%(%x%x)", function(hex) return string.char(tonumber(hex, 16)) end)
+    local count
+    repeat
+        path, count = path:gsub("[^/]+/%.%./", "", 1)
+    until count == 0
+    return (path:gsub("%./", ""))
+end
+
+-- Pages with nothing but one image: { [position in the reading order] = image path }.
+-- The position (from 1) is also the one of the DocFragment made by crengine.
 function ImageBook.findImagePages(file)
     local found = {}
     if not file:lower():match("%.epub3?$") then return found end
@@ -68,7 +78,7 @@ function ImageBook.findImagePages(file)
         for item in opf:gmatch("<[%w:]*item%s[^>]*>") do
             local id, href = item:match("%sid=[\"']([^\"']+)"), item:match("%shref=[\"']([^\"']+)")
             if id and href then
-                hrefs[id] = dir .. href:gsub("%%(%x%x)", function(hex) return string.char(tonumber(hex, 16)) end)
+                hrefs[id] = resolve(dir, href)
             end
         end
         local index = 0
@@ -80,7 +90,10 @@ function ImageBook.findImagePages(file)
                     local _, count = body:gsub("<[%w:]*ima?ge?[%s/]", "")
                     local text = body:gsub("<!%-%-.-%-%->", ""):gsub("<title.-</title>", ""):gsub("<[^>]*>", ""):gsub("&#?%w+;", "")
                     if count == 1 and not text:find("%S") then
-                        table.insert(found, index)
+                        local src = body:match("<[%w:]*ima?ge?%s[^>]-src%s*=%s*[\"']([^\"']+)")
+                            or body:match("<[%w:]*ima?ge?%s[^>]-href%s*=%s*[\"']([^\"']+)")
+                        local image = src and resolve(path:match("^(.*/)") or "", src)
+                        found[index + 1] = image and sizes[image] and image or false
                     end
                 end
                 index = index + 1
@@ -92,10 +105,10 @@ function ImageBook.findImagePages(file)
 end
 
 -- Give each of these pages a screen of its own, filled by the image
-function ImageBook.getImagePagesCss(indexes)
+function ImageBook.getImagePagesCss(image_pages)
     local css = {}
-    for _, index in ipairs(indexes) do
-        local fragment = ('DocFragment[id="_doc_fragment_%d"]'):format(index)
+    for position in pairs(image_pages) do
+        local fragment = ('DocFragment[id="_doc_fragment_%d"]'):format(position - 1)
         table.insert(css, (ImageBook.page_css:gsub("@", fragment)))
     end
     return table.concat(css, "\n")

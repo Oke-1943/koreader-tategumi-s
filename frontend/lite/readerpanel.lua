@@ -2,10 +2,12 @@
 
 local bit = require("bit")
 
+local Device = require("device")
 local Event = require("ui/event")
 local Panel = require("lite/panel")
 local Ruby = require("lite/ruby")
-local Screen = require("device").screen
+local Screen = Device.screen
+local Scrubber = require("lite/scrubber")
 local Spread = require("lite/spread")
 local UIManager = require("ui/uimanager")
 local common = require("lite/commonrows")
@@ -178,7 +180,7 @@ local function pageRows(ui, get_panel)
     })
     if ui.lite:isComic() then
         local landscape = Screen:getWidth() > Screen:getHeight()
-        table.insert(rows, {
+        if not Device:isAndroid() then table.insert(rows, {
             choice = tr("Screen", "画面の向き"),
             options = {
                 { tr("Portrait", "縦"), false },
@@ -189,7 +191,7 @@ local function pageRows(ui, get_panel)
                 get_panel():onClose()
                 ui:handleEvent(Event:new("SetRotationMode", bit.bxor(Screen:getRotationMode(), 1)))
             end,
-        })
+        }) end
         if landscape and Spread.isSupported(ui) then
             table.insert(rows, {
                 choice = tr("Facing pages", "見開き"),
@@ -237,6 +239,29 @@ local function pageRows(ui, get_panel)
     return rows
 end
 
+-- The progress bar and page number at the bottom of the page
+local function statusBarRow(ui)
+    local footer = ui.view.footer
+    return {
+        choice = tr("Progress bar", "進捗バー"),
+        options = { { tr("Show", "表示"), true }, { tr("Hide", "非表示"), false } },
+        get = function() return ui.view.footer_visible end,
+        set = function(value)
+            if value and footer.has_no_mode then
+                footer.settings.disable_progress_bar = false
+            end
+            footer:applyFooterMode(value and footer.mode_list.page_progress or footer.mode_list.off)
+            if ui.lite:isComic() or ui.lite.is_image_book then
+                G_reader_settings:saveSetting("lite_comic_bar", value)
+            else
+                G_reader_settings:saveSetting("reader_footer_mode", footer.mode)
+            end
+            footer:onUpdateFooter(true)
+            footer:rescheduleFooterAutoRefreshIfNeeded()
+        end,
+    }
+end
+
 function ReaderPanel.show(ui)
     local panel
     local function get_panel() return panel end
@@ -251,7 +276,7 @@ function ReaderPanel.show(ui)
                 step = tr("Position", "読書位置"),
                 dec_text = has_toc and tr("◂ ch.", "前の章") or "−10",
                 inc_text = has_toc and tr("ch. ▸", "次の章") or "+10",
-                get = function() return ("%d / %d（%d%%）"):format(page, pages, page * 100 / pages) end,
+                get = function() return ("%d%%"):format(page * 100 / pages) end,
                 dec = function() ui:handleEvent(has_toc and Event:new("GotoPrevChapter") or Event:new("GotoPage", math.max(page - 10, 1))) end,
                 inc = function() ui:handleEvent(has_toc and Event:new("GotoNextChapter") or Event:new("GotoPage", math.min(page + 10, pages))) end,
                 tap = function() ui:handleEvent(Event:new("ShowSkimtoDialog")) end,
@@ -261,6 +286,10 @@ function ReaderPanel.show(ui)
                 and textRows or pageRows)(ui, get_panel)) do
             table.insert(rows, row)
         end
+        for _, row in ipairs(common.orientationRows(get_panel)) do
+            table.insert(rows, row)
+        end
+        table.insert(rows, statusBarRow(ui))
         for _, row in ipairs(common.lightRows(ui)) do
             table.insert(rows, row)
         end
@@ -287,6 +316,16 @@ function ReaderPanel.show(ui)
     end
     panel = Panel:new{
         rows_func = rows_func,
+        header_func = function(parent)
+            return Scrubber:new{
+                ui = ui,
+                width = Screen:getWidth(),
+                show_parent = parent,
+                done_callback = function()
+                    UIManager:nextTick(function() parent:update() end)
+                end,
+            }
+        end,
         nav = nav,
     }
     require("ui/uimanager"):show(panel)

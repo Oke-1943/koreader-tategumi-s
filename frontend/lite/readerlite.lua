@@ -8,6 +8,7 @@ local CreDocument = require("document/credocument")
 local Event = require("ui/event")
 local EventListener = require("ui/widget/eventlistener")
 local Fonts = require("lite/fonts")
+local FullImage = require("lite/fullimage")
 local ImageBook = require("lite/imagebook")
 local Ruby = require("lite/ruby")
 local Spread = require("lite/spread")
@@ -45,11 +46,17 @@ function ReaderLite:onDocSettingsLoad(config)
         config:saveSetting("lite_image_book", ImageBook.detect(self.document.file))
     end
     self.is_image_book = config:isTrue("lite_image_book")
-    if not self.is_image_book and config:hasNot("lite_image_pages") then
-        config:saveSetting("lite_image_pages", ImageBook.findImagePages(self.document.file))
+    if config:hasNot("lite_images") then
+        config:saveSetting("lite_images", ImageBook.findImagePages(self.document.file))
     end
-    self.image_pages = config:readSetting("lite_image_pages") or {}
+    self.image_pages = config:readSetting("lite_images") or {}
     self.horizontal = config:isTrue("lite_horizontal")
+    -- Comics use the whole screen, unless asked otherwise
+    if self:isComic() or self.is_image_book then
+        local footer = self.view.footer
+        footer:applyFooterMode(G_reader_settings:isTrue("lite_comic_bar")
+            and footer.mode_list.page_progress or footer.mode_list.off)
+    end
     local is_reload = ReaderLite.is_reload
     ReaderLite.is_reload = false
     if config:isTrue("lite_finished") and not is_reload then
@@ -85,6 +92,7 @@ function ReaderLite:onSaveSettings()
 end
 
 function ReaderLite:onCloseDocument()
+    FullImage.free()
     self.at_end = self:isAtEnd()
 end
 

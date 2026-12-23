@@ -904,18 +904,6 @@ function ReaderFooter:setupTouchZones()
     }
     self.ui:registerTouchZones({
         {
-            id = "readerfooter_pan",
-            ges = "pan",
-            screen_zone = footer_screen_zone,
-            handler = function(ges) return self:onPanFooter(ges) end,
-            overrides = {
-                "readerconfigmenu_ext_pan",
-                "readerconfigmenu_pan",
-                "rolling_pan",
-                "paging_pan",
-            },
-        },
-        {
             id = "readerfooter_tap",
             ges = "tap",
             screen_zone = footer_screen_zone,
@@ -2665,17 +2653,6 @@ function ReaderFooter:getChapterProgress(get_percentage, pageno)
         return current / total
     end
     return current .. " ⁄⁄ " .. total
-end
-
--- Drag the progress bar
-function ReaderFooter:onPanFooter(ges)
-    if not self.view.footer_visible or self.settings.disable_progress_bar
-            or ges.mousewheel_direction
-            or math.abs(ges.relative.x) <= math.abs(ges.relative.y) then
-        return
-    end
-    require("lite/scrubber").showAtBottom(self.ui, ges.pos.x)
-    return true
 end
 
 function ReaderFooter:onHoldFooter(ges)

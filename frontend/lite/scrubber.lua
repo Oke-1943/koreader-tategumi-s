@@ -5,14 +5,12 @@ It follows the page turning direction of the book.
 ]]
 
 local Blitbuffer = require("ffi/blitbuffer")
-local BottomContainer = require("ui/widget/container/bottomcontainer")
 local Event = require("ui/event")
 local Font = require("ui/font")
 local FrameContainer = require("ui/widget/container/framecontainer")
 local Geom = require("ui/geometry")
 local GestureRange = require("ui/gesturerange")
 local InputContainer = require("ui/widget/container/inputcontainer")
-local LineWidget = require("ui/widget/linewidget")
 local ProgressWidget = require("ui/widget/progresswidget")
 local Screen = require("device").screen
 local TextWidget = require("ui/widget/textwidget")
@@ -110,7 +108,10 @@ function Scrubber:onScrub(_, ges)
         self.active = true
     end
     local pos = ges.end_pos or ges.pos -- (a swipe tells where it began)
-    if pos then self:setPosition(pos.x) end
+    if ges.ges ~= "hold" and ges.ges ~= "hold_release" then
+        self.moved = true
+    end
+    if pos and self.moved then self:setPosition(pos.x) end
     if ges.ges ~= "pan" and ges.ges ~= "hold" and ges.ges ~= "hold_pan" then
         self:finish()
     end
@@ -119,6 +120,7 @@ end
 
 function Scrubber:finish()
     self.active = false
+    self.moved = false
     UIManager:unschedule(self.redraw_action)
     self:redraw()
     if self.done_callback then self.done_callback() end
@@ -130,34 +132,6 @@ end
 
 function Scrubber:onCloseWidget()
     UIManager:unschedule(self.redraw_action)
-end
-
--- Take over a drag begun on the status bar
-function Scrubber.showAtBottom(ui, x)
-    local popup
-    local scrubber = Scrubber:new{
-        ui = ui,
-        width = Screen:getWidth(),
-        active = true,
-        done_callback = function() UIManager:close(popup) end,
-    }
-    local sheet = VerticalGroup:new{
-        LineWidget:new{
-            background = Blitbuffer.COLOR_BLACK,
-            dimen = Geom:new{ w = Screen:getWidth(), h = Screen:scaleBySize(1) },
-        },
-        scrubber,
-    }
-    local size = sheet:getSize()
-    popup = BottomContainer:new{
-        dimen = Geom:new{ x = 0, y = 0, w = Screen:getWidth(), h = Screen:getHeight() },
-        sheet,
-    }
-    local region = Geom:new{ x = 0, y = Screen:getHeight() - size.h, w = size.w, h = size.h }
-    popup.onCloseWidget = function() UIManager:setDirty(nil, "ui", region) end
-    scrubber.show_parent = popup
-    UIManager:show(popup, "ui", region)
-    scrubber:setPosition(x)
 end
 
 return Scrubber

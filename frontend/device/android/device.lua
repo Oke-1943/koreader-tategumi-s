@@ -161,6 +161,14 @@ function Device:init()
                 this.device.input:resetState()
             elseif ev.code == C.APP_CMD_CONFIG_CHANGED then
                 -- orientation and size changes
+                -- (some systems give the new size only a bit later: check again)
+                if UIManager and not ev.lite_recheck then
+                    for _, delay in ipairs{ 0.5, 1.5 } do
+                        UIManager:scheduleIn(delay, function()
+                            this:handleMiscEv{ code = C.APP_CMD_CONFIG_CHANGED, lite_recheck = true }
+                        end)
+                    end
+                end
                 if android.screen.width ~= android.getScreenWidth()
                 or android.screen.height ~= android.getScreenHeight() then
                     this.device.screen:resize()

@@ -62,6 +62,7 @@ function Defaults.applyForDevice(device)
         G_reader_settings:makeTrue("system_fonts") -- (only the Japanese ones, see lite/fonts)
     end
     if device:isAndroid() then
+        require("lite/androidrotation").start()
         -- The back key goes to the previous screen: book, its folder, parent folders
         for key, value in pairs{ back_in_reader = "filebrowser", back_in_filemanager = "parent_folder" } do
             if G_reader_settings:hasNot(key) then
