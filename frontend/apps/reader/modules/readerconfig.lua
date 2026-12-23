@@ -153,15 +153,13 @@ end
 
 function ReaderConfig:onTapShowConfigMenu()
     if self.activation_menu ~= "swipe" then
-        self:onShowConfigMenu()
-        return true
+        return require("lite/readerpanel").show(self.ui)
     end
 end
 
 function ReaderConfig:onSwipeShowConfigMenu(ges)
     if self.activation_menu ~= "tap" and ges.direction == "north" then
-        self:onShowConfigMenu()
-        return true
+        return require("lite/readerpanel").show(self.ui)
     end
 end
 

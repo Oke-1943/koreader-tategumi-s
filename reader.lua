@@ -53,6 +53,8 @@ if not is_cbb_enabled then
     jit.opt.start("loopunroll=45")
 end
 
+require("lite/defaults").apply()
+
 local lang_locale = G_reader_settings:readSetting("language")
 -- Allow quick switching to Arabic for testing RTL/UI mirroring
 if os.getenv("KO_RTL") then lang_locale = "ar" end
@@ -155,6 +157,8 @@ end
 
 -- Setup device
 local Device = require("device")
+require("lite/scale").install(Device.screen)
+require("lite/defaults").applyForDevice(Device)
 
 -- Document renderers canvas
 local CanvasContext = require("document/canvascontext")

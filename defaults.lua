@@ -57,7 +57,7 @@ DELAY_CLEAR_HIGHLIGHT_S = 0.5,
 -- w: tap zone width in proportion to screen width
 -- h: tap zone height in proportion to screen height
 DTAP_ZONE_MENU = {x = 0, y = 0, w = 1, h = 1/8},
-DTAP_ZONE_MENU_EXT = {x = 1/4, y = 0, w = 2/4, h = 1/5}, -- taller, narrower extension
+DTAP_ZONE_MENU_EXT = {x = 1/3, y = 1/3, w = 1/3, h = 1/3}, -- center of the screen
 DTAP_ZONE_CONFIG = {x = 0, y = 7/8, w = 1, h = 1/8},
 DTAP_ZONE_CONFIG_EXT = {x = 1/4, y = 4/5, w = 2/4, h = 1/5}, -- taller, narrower extension
 DTAP_ZONE_MINIBAR = {x = 0, y = 12/13, w = 1, h = 1/13},

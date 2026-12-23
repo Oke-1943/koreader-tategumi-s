@@ -129,9 +129,15 @@ function FileManager:setupLayout()
         left_icon_size_ratio = 1,
         left_icon_tap_callback = function() self:onHome() end,
         left_icon_hold_callback = function() self:onShowFolderMenu() end,
-        right_icon = self.selected_files and "check" or "plus",
+        right_icon = self.selected_files and "check" or "appbar.menu",
         right_icon_size_ratio = 1,
-        right_icon_tap_callback = function() self:onShowPlusMenu() end,
+        right_icon_tap_callback = function()
+            if self.selected_files then
+                self:onShowPlusMenu()
+            else
+                require("lite/homepanel").show(self)
+            end
+        end,
         right_icon_hold_callback = false, -- propagate long-press to dispatcher
     }
 
@@ -515,7 +521,7 @@ function FileManager:onToggleSelectMode(do_refresh)
     logger.dbg("toggle select mode")
     if self.selected_files then
         self.selected_files = nil
-        self.title_bar:setRightIcon("plus")
+        self.title_bar:setRightIcon("appbar.menu")
         if do_refresh then
             self.file_chooser:refreshPath()
         else

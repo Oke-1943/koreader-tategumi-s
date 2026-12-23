@@ -123,7 +123,7 @@ function ReaderTypeset:onSaveSettings()
 end
 
 function ReaderTypeset:getAppendedStyleSheet()
-    local tweaks_css = self.ui.styletweak:getCssText() or ""
+    local tweaks_css = (self.ui.styletweak:getCssText() or "") .. "\n" .. self.ui.lite:getCss()
     if self.vertical_reading then
         return tweaks_css .. "\n" .. VERTICAL_READING_CSS
     end
@@ -589,14 +589,14 @@ function ReaderTypeset:onSyncPageTopBottomMargins(toggle, when_applied_callback)
 end
 
 function ReaderTypeset:onSetPageMargins(margins, when_applied_callback)
-    local left = Screen:scaleBySize(margins[1])
-    local top = Screen:scaleBySize(margins[2])
-    local right = Screen:scaleBySize(margins[3])
+    local left = Screen:scaleTextBySize(margins[1])
+    local top = Screen:scaleTextBySize(margins[2])
+    local right = Screen:scaleTextBySize(margins[3])
     local bottom
     if self.view.footer.reclaim_height then
-        bottom = Screen:scaleBySize(margins[4])
+        bottom = Screen:scaleTextBySize(margins[4])
     else
-        bottom = Screen:scaleBySize(margins[4]) + self.view.footer:getHeight()
+        bottom = Screen:scaleTextBySize(margins[4]) + self.view.footer:getHeight()
     end
     self.ui.document:setPageMargins(left, top, right, bottom)
     self.ui:handleEvent(Event:new("UpdatePos"))

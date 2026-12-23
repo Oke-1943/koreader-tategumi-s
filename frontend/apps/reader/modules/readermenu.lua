@@ -483,10 +483,7 @@ end
 
 function ReaderMenu:onSwipeShowMenu(ges)
     if self.activation_menu ~= "tap" and ges.direction == "south" then
-        if G_reader_settings:nilOrTrue("show_bottom_menu") then
-            self.ui:handleEvent(Event:new("ShowConfigMenu"))
-        end
-        self:onShowMenu(self:_getTabIndexFromLocation(ges))
+        require("lite/readerpanel").show(self.ui)
         self.ui:handleEvent(Event:new("HandledAsSwipe")) -- cancel any pan scroll made
         return true
     end
@@ -494,20 +491,12 @@ end
 
 function ReaderMenu:onTapShowMenu(ges)
     if self.activation_menu ~= "swipe" then
-        if G_reader_settings:nilOrTrue("show_bottom_menu") then
-            self.ui:handleEvent(Event:new("ShowConfigMenu"))
-        end
-        self:onShowMenu(self:_getTabIndexFromLocation(ges))
-        return true
+        return require("lite/readerpanel").show(self.ui)
     end
 end
 
 function ReaderMenu:onPressMenu()
-    if G_reader_settings:nilOrTrue("show_bottom_menu") then
-        self.ui:handleEvent(Event:new("ShowConfigMenu"))
-    end
-    self:onShowMenu()
-    return true
+    return require("lite/readerpanel").show(self.ui)
 end
 
 function ReaderMenu:onKeyPressShowMenu(_, key_ev)

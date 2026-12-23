@@ -61,26 +61,6 @@ function ReaderStatus:onEndOfBook()
         local buttons = {
             {
                 {
-                    text_func = function()
-                        local status = self.ui.doc_settings:readSetting("summary").status
-                        return status == "complete" and _("Mark as reading") or _("Mark as finished")
-                    end,
-                    callback = function()
-                        UIManager:close(button_dialog)
-                        self:markBook()
-                    end,
-                },
-                {
-                    text = _("Book status"),
-                    callback = function()
-                        UIManager:close(button_dialog)
-                        self:onShowBookStatus()
-                    end,
-                },
-
-            },
-            {
-                {
                     text = _("Go to beginning"),
                     callback = function()
                         UIManager:close(button_dialog)
@@ -88,24 +68,7 @@ function ReaderStatus:onEndOfBook()
                     end,
                 },
                 {
-                    text = _("Open next file"),
-                    enabled = next_file_enabled,
-                    callback = function()
-                        UIManager:close(button_dialog)
-                        self:onOpenNextOrPreviousFileInFolder()
-                    end,
-                },
-            },
-            {
-                {
-                    text = _("Delete file"),
-                    callback = function()
-                        UIManager:close(button_dialog)
-                        self:deleteFile()
-                    end,
-                },
-                {
-                    text = _("File browser"),
+                    text = require("lite/tr")("Library", "本棚へ戻る"),
                     callback = function()
                         UIManager:close(button_dialog)
                         -- Ditto
@@ -118,7 +81,7 @@ function ReaderStatus:onEndOfBook()
         }
         button_dialog = ButtonDialog:new{
             name = "end_document",
-            title = _("You've reached the end of the document.\nWhat would you like to do?"),
+            title = require("lite/tr")("End of the book", "最後のページです"),
             title_align = "center",
             buttons = buttons,
         }

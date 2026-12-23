@@ -1012,6 +1012,15 @@ end
 function TouchMenu:search(search_for)
     local found_menu_items = {}
 
+    -- Also match the original English text of translated items (typing kanji is not
+    -- possible on most devices)
+    local english = {}
+    for msgid, msgstr in pairs(_.translation) do
+        if type(msgstr) == "string" then
+            english[msgstr] = msgid
+        end
+    end
+
     local MAX_MENU_DEPTH = 10 -- our menu max depth is currently 6
     local function recurse(item_table, path, text, icon, depth)
         if item_table.ignored_by_menu_search then
@@ -1034,7 +1043,9 @@ function TouchMenu:search(search_for)
                 end
                 local walk_text = text and (text .. "\n" .. indent .. entry_displayed_text) or (indent .. entry_displayed_text)
                 local walk_path = path .. "." .. i
-                if Utf8Proc.lowercase(entry_text):find(search_for, 1, true) then
+                local original_text = english[entry_text]
+                if Utf8Proc.lowercase(entry_text):find(search_for, 1, true)
+                        or original_text and original_text:lower():find(search_for, 1, true) then
                     table.insert(found_menu_items, {entry_text, icon, walk_path, walk_text})
                 end
                 local sub_item_table = v.sub_item_table
@@ -1395,7 +1406,7 @@ function TouchMenu:onShowMenuSearch()
     search_dialog = InputDialog:new{
         title = _("Search menu entry"),
         description = _("Search for a menu entry containing the following text (case insensitive)."),
-        input = G_reader_settings:readSetting("menu_search_string", _("Help")),
+        input = G_reader_settings:readSetting("menu_search_string", ""),
         buttons = {
             {
                 {

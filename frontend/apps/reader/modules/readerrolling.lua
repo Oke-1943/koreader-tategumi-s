@@ -828,10 +828,10 @@ function ReaderRolling:onGotoXPointer(xp, marker_xp)
             and self.ui.document:isVerticalAtPosition({x = screen_x, y = screen_y})
         local marker_w, marker_h
         if is_vertical then
-            marker_w = Screen:scaleBySize(self.configurable.font_size * 1.1 * self.configurable.line_spacing * (1/100))
+            marker_w = Screen:scaleTextBySize(self.configurable.font_size * 1.1 * self.configurable.line_spacing * (1/100))
             marker_h = math.floor(math.max(doc_margins["top"] - Screen:scaleBySize(5), doc_margins["top"] * 4/5))
         else
-            marker_h = Screen:scaleBySize(self.configurable.font_size * 1.1 * self.configurable.line_spacing * (1/100))
+            marker_h = Screen:scaleTextBySize(self.configurable.font_size * 1.1 * self.configurable.line_spacing * (1/100))
             -- Make it 4/5 of left margin wide (and bigger when huge margin)
             marker_w = math.floor(math.max(doc_margins["left"] - Screen:scaleBySize(5), doc_margins["left"] * 4/5))
         end
@@ -933,7 +933,7 @@ function ReaderRolling:onGotoViewRel(diff)
         local pan_diff = diff * page_visible_height
         if self.view.page_overlap_enable then
             local overlap_lines = G_reader_settings:readSetting("copt_overlap_lines") or 1
-            local overlap_h = Screen:scaleBySize(self.configurable.font_size * 1.1 * self.configurable.line_spacing * (1/100)) * overlap_lines
+            local overlap_h = Screen:scaleTextBySize(self.configurable.font_size * 1.1 * self.configurable.line_spacing * (1/100)) * overlap_lines
             if pan_diff > overlap_h then
                 pan_diff = pan_diff - overlap_h
             elseif pan_diff < -overlap_h then

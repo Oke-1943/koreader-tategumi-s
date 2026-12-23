@@ -72,7 +72,8 @@ function FileManagerMenu:initGesListener()
     if not Device:isTouchDevice() then return end
 
     local DTAP_ZONE_MENU = G_defaults:readSetting("DTAP_ZONE_MENU")
-    local DTAP_ZONE_MENU_EXT = G_defaults:readSetting("DTAP_ZONE_MENU_EXT")
+    -- Not the reader's one: the center of the screen is for books here
+    local DTAP_ZONE_MENU_EXT = { x = 1/4, y = 0, w = 2/4, h = 1/5 }
     self:registerTouchZones({
         {
             id = "filemanager_tap",
@@ -1101,15 +1102,13 @@ end
 
 function FileManagerMenu:onTapShowMenu(ges)
     if self.activation_menu ~= "swipe" then
-        self:onShowMenu(self:_getTabIndexFromLocation(ges))
-        return true
+        return require("lite/homepanel").show(self.ui)
     end
 end
 
 function FileManagerMenu:onSwipeShowMenu(ges)
     if self.activation_menu ~= "tap" and ges.direction == "south" then
-        self:onShowMenu(self:_getTabIndexFromLocation(ges))
-        return true
+        return require("lite/homepanel").show(self.ui)
     end
 end
 

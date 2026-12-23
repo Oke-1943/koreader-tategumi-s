@@ -56,6 +56,7 @@ local ReaderThumbnail = require("apps/reader/modules/readerthumbnail")
 local ReaderToc = require("apps/reader/modules/readertoc")
 local ReaderTypeset = require("apps/reader/modules/readertypeset")
 local ReaderTypography = require("apps/reader/modules/readertypography")
+local ReaderLite = require("lite/readerlite")
 local ReaderUserHyph = require("apps/reader/modules/readeruserhyph")
 local ReaderAutoDirection = require("apps/reader/modules/reader_auto_direction")
 local ReaderView = require("apps/reader/modules/readerview")
@@ -463,6 +464,12 @@ function ReaderUI:init()
     -- Auto-detect RTL/LTR from document metadata (EPUB OPF / CBZ ComicInfo.xml).
     -- Registered last so ReaderView's onReadSettings runs first.
     self:registerModule("auto_direction", ReaderAutoDirection:new{
+        view = self.view,
+        ui = self,
+        document = self.document,
+    })
+
+    self:registerModule("lite", ReaderLite:new{
         view = self.view,
         ui = self,
         document = self.document,
@@ -971,6 +978,7 @@ function ReaderUI:reloadDocument(after_close_callback, seamless, after_open_call
     end
 
     self.reloading = true
+    ReaderLite.is_reload = true
     self:showReader(file, provider, seamless, nil, after_open_callback)
 end
 

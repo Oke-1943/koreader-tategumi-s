@@ -233,7 +233,7 @@ function ReaderFont:onReadSettings(config)
     local header_font = G_reader_settings:readSetting("header_font") or self.ui.document.header_font
     self.ui.document:setHeaderFont(header_font)
 
-    self.ui.document:setFontSize(Screen:scaleBySize(self.configurable.font_size))
+    self.ui.document:setFontSize(Screen:scaleTextBySize(self.configurable.font_size))
     self.ui.document:setFontBaseWeight(self.configurable.font_base_weight)
     self.ui.document:setFontHinting(self.configurable.font_hinting)
     self.ui.document:setFontKerning(self.configurable.font_kerning)
@@ -282,7 +282,7 @@ end
 function ReaderFont:onSetFontSize(size)
     size = math.max(12, math.min(size, 255))
     self.configurable.font_size = size
-    self.ui.document:setFontSize(Screen:scaleBySize(size))
+    self.ui.document:setFontSize(Screen:scaleTextBySize(size))
     self.ui:handleEvent(Event:new("UpdatePos"))
     Notification:notify(T(_("Font size set to: %1."), size))
     return true

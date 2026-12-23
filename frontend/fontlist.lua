@@ -146,6 +146,7 @@ function FontList:_readList(dir, mark)
         if file:sub(1, 1) == "." then return end
         local file_type = file:lower():match(".+%.([^.]+)") or ""
         if not font_exts[file_type] or isInFontsBlacklist(file) then return end
+        if dir == "/system/fonts" and not require("lite/fonts").isUsefulSystemFont(file) then return end
 
         -- Add it to the list
         table.insert(self.fontlist, path)
