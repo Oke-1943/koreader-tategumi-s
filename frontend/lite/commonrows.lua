@@ -8,15 +8,7 @@ local tr = require("lite/tr")
 local common = {}
 
 function common.lightRows(ui)
-    if not Device:hasFrontlight() then return {} end
-    if Device:isAndroid() then
-        -- The launcher's own dialog knows the lights of each vendor
-        return { {
-            link = tr("Front light", "画面の明るさ"),
-            get = function() return tr("Adjust", "調整") end,
-            tap = function() ui:handleEvent(Event:new("ShowFlDialog")) end,
-        } }
-    end
+    if not Device:hasFrontlight() then return {} end -- (never on Android)
     local powerd = Device:getPowerDevice()
     local level = powerd:isFrontlightOn() and powerd:frontlightIntensity() or powerd.fl_min
     local delta = math.max(1, math.floor((powerd.fl_max - powerd.fl_min) / 12 + 0.5))

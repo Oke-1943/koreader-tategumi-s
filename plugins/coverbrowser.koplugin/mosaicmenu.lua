@@ -175,7 +175,7 @@ function FakeCover:init()
                 lang = self.book_lang,
                 face = Font:getFace("cfont", math.max(self.authors_font_max - sizedec, self.authors_font_min)),
                 width = text_width,
-                alignment = "center",
+                alignment = "left",
             }
             texts_height = texts_height + authors_wg:getSize().h
         end
@@ -185,7 +185,7 @@ function FakeCover:init()
                 lang = self.book_lang,
                 face = Font:getFace("cfont", math.max(self.title_font_max - sizedec, self.title_font_min)),
                 width = text_width,
-                alignment = "center",
+                alignment = "left",
             }
             texts_height = texts_height + title_wg:getSize().h
         end
@@ -195,7 +195,7 @@ function FakeCover:init()
                 lang = self.book_lang, -- might as well use it for filename
                 face = Font:getFace("cfont", math.max(self.filename_font_max - sizedec, self.filename_font_min)),
                 width = self.bottom_right_compensate and width - 2 * corner_mark_size or text_width,
-                alignment = "center",
+                alignment = "left",
             }
             texts_height = texts_height + filename_wg:getSize().h
         end
@@ -434,7 +434,7 @@ function MosaicMenuItem:update()
                 text = text,
                 face = Font:getFace("cfont", dir_font_size),
                 width = dimen_in.w,
-                alignment = "center",
+                alignment = "left",
                 bold = true,
             }
             if directory:getSize().h <= available_height then

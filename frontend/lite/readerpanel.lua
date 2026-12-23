@@ -1,8 +1,13 @@
 -- Content of the panel while a book is open
 
+local bit = require("bit")
+
 local Event = require("ui/event")
 local Panel = require("lite/panel")
 local Ruby = require("lite/ruby")
+local Screen = require("device").screen
+local Spread = require("lite/spread")
+local UIManager = require("ui/uimanager")
 local common = require("lite/commonrows")
 local tr = require("lite/tr")
 
@@ -37,12 +42,14 @@ local function textRows(ui, get_panel)
             inc = conf[name] < max and change(delta) or nil,
         }
     end
-    table.insert(rows, stepper(tr("Font size", "文字の大きさ"), "font_size", 1, 12, 60, "%g", "SetFontSize"))
-    table.insert(rows, stepper(tr("Line spacing", "行間"), "line_spacing", 5, 60, 200, "%d%%", "SetLineSpace"))
+    table.insert(rows, stepper(tr("Font size", "文字の大きさ"), "font_size", 1, 6, 120, "%g", "SetFontSize"))
+    -- 0 is the regular weight (400), and each unit is 100
+    table.insert(rows, stepper(tr("Font weight", "文字の太さ"), "font_base_weight", 0.5, -3, 5.5, "%g", "SetFontBaseWeight"))
+    table.insert(rows, stepper(tr("Line spacing", "行間"), "line_spacing", 5, 30, 400, "%d%%", "SetLineSpace"))
 
     -- The four margins together
     local margin = conf.h_page_margins[1]
-    local margins = { 0, 5, 10, 15, 20, 30, 40, 50, 60, 80, 100 }
+    local margins = { 0, 5, 10, 15, 20, 30, 40, 50, 60, 80, 100, 120, 140, 160, 180, 200 }
     local function changeMargins(direction)
         local value = nearest(margins, margin, direction)
         return value and function()
@@ -91,6 +98,9 @@ local function textRows(ui, get_panel)
     local function applyRuby()
         get_panel():defer("ruby", function()
             ui:handleEvent(Event:new("ApplyStyleSheet"))
+            -- The text does not move when ruby goes away: without a full refresh,
+            -- e-ink screens may keep traces of it
+            UIManager:setDirty("all", "full")
         end)
     end
     local show_ruby = Ruby.get("show")
@@ -140,6 +150,9 @@ local function directionRow(ui)
         get = function() return ui.view.inverse_reading_order ~= BD.mirroredUILayout() end,
         set = function(value)
             ui:handleEvent(Event:new("ToggleReadingOrder", value ~= BD.mirroredUILayout()))
+            if ui.view.spread then -- Swap the pages
+                ui:handleEvent(Event:new("RedrawCurrentPage"))
+            end
         end,
     }
 end
@@ -163,7 +176,47 @@ local function pageRows(ui, get_panel)
             ui:handleEvent(Event:new("RedrawCurrentPage"))
         end,
     })
-    local contrasts = { 0.8, 1, 1.3, 1.6, 2, 3, 4, 6 }
+    if ui.lite:isComic() then
+        local landscape = Screen:getWidth() > Screen:getHeight()
+        table.insert(rows, {
+            choice = tr("Screen", "画面の向き"),
+            options = {
+                { tr("Portrait", "縦"), false },
+                { tr("Landscape", "横"), true },
+            },
+            get = function() return landscape end,
+            set = function()
+                get_panel():onClose()
+                ui:handleEvent(Event:new("SetRotationMode", bit.bxor(Screen:getRotationMode(), 1)))
+            end,
+        })
+        if landscape and Spread.isSupported(ui) then
+            table.insert(rows, {
+                choice = tr("Facing pages", "見開き"),
+                options = { { tr("On", "する"), true }, { tr("Off", "しない"), false } },
+                get = Spread.isEnabled,
+                set = function(value)
+                    G_reader_settings:saveSetting("lite_spread", value)
+                    ui:handleEvent(Event:new("RedrawCurrentPage"))
+                end,
+            })
+            if Spread.isEnabled() then
+                table.insert(rows, {
+                    choice = tr("Pairs", "見開きの組"),
+                    options = {
+                        { tr("Cover alone", "表紙は1枚"), false },
+                        { tr("From the cover", "表紙から2枚"), true },
+                    },
+                    get = function() return Spread.isShifted(ui) end,
+                    set = function(value)
+                        ui.doc_settings:saveSetting("lite_spread_shift", value or nil)
+                        ui:handleEvent(Event:new("RedrawCurrentPage"))
+                    end,
+                })
+            end
+        end
+    end
+    local contrasts = { 0.4, 0.6, 0.8, 1, 1.3, 1.6, 2, 3, 4, 6, 8, 10, 12 }
     local function changeContrast(direction)
         local value = nearest(contrasts, conf.contrast, direction)
         return value and function()

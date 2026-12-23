@@ -21,6 +21,7 @@ local dbg = require("dbg")
 local logger = require("logger")
 local optionsutil = require("ui/data/optionsutil")
 local Size = require("ui/size")
+local Spread = require("lite/spread")
 local time = require("ui/time")
 local util = require("util")
 local _ = require("gettext")
@@ -448,6 +449,22 @@ function ReaderView:drawPageGap(bb, x, y)
 end
 
 function ReaderView:drawSinglePage(bb, x, y)
+    if self.spread then
+        for _, item in ipairs(self.spread) do
+            self.document:drawPage(
+                bb,
+                x + self.state.offset.x + item.x,
+                y + self.state.offset.y,
+                item.area,
+                item.page,
+                item.zoom,
+                self.state.rotation,
+                self.state.gamma,
+                self.state.saturation)
+        end
+        UIManager:nextTick(self.emitHintPageEvent)
+        return
+    end
     self.document:drawPage(
         bb,
         x + self.state.offset.x,
@@ -463,6 +480,17 @@ end
 
 function ReaderView:getSinglePagePosition(pos)
     local x_s, y_s = pos.x, pos.y
+    if self.spread then
+        x_s = x_s - self.state.offset.x
+        local item = self.spread[x_s < self.spread[2].x and 1 or 2]
+        return {
+            x = (x_s - item.x) / item.zoom,
+            y = (y_s - self.state.offset.y) / item.zoom,
+            page = item.page,
+            zoom = item.zoom,
+            rotation = self.state.rotation,
+        }
+    end
     return {
         x = (self.visible_area.x + x_s - self.state.offset.x) / self.state.zoom,
         y = (self.visible_area.y + y_s - self.state.offset.y) / self.state.zoom,
@@ -794,11 +822,14 @@ function ReaderView:recalculate()
     -- Start by resetting the dithering flag early, so it doesn't carry over from the previous page.
     self.dialog.dithered = nil
 
+    self.spread = nil
     if self.ui.paging and self.state.page then
-        self.page_area = self:getPageArea(
-            self.state.page,
-            self.state.zoom,
-            self.state.rotation)
+        self.spread = Spread.getLayout(self.ui, self.state.page, self.dimen)
+        self.page_area = self.spread and Geom:new{ x = 0, y = 0, w = self.spread.w, h = self.spread.h }
+            or self:getPageArea(
+                self.state.page,
+                self.state.zoom,
+                self.state.rotation)
         -- reset our size
         self.visible_area:setSizeTo(self.dimen)
         if self.footer_visible and not self.footer.settings.reclaim_height then

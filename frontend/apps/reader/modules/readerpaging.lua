@@ -4,6 +4,7 @@ local Event = require("ui/event")
 local Geom = require("ui/geometry")
 local InputContainer = require("ui/widget/container/inputcontainer")
 local Math = require("optmath")
+local Spread = require("lite/spread")
 local UIManager = require("ui/uimanager")
 local bit = require("bit")
 local logger = require("logger")
@@ -1043,7 +1044,7 @@ function ReaderPaging:onGotoPageRel(diff, no_page_turn)
                 new_page = test_page
             end
         else
-            new_page = self.current_page + diff
+            new_page = Spread.getTarget(self.ui, self.current_page, diff) or self.current_page + diff
         end
         if new_page > self.number_of_pages then
             if no_page_turn then return true end

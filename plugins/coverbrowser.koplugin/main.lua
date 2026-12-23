@@ -627,6 +627,9 @@ function CoverBrowser:refreshFileManagerInstance()
 end
 
 function CoverBrowser:setDisplayMode(display_mode)
+    if self.ui.file_chooser then
+        require("lite/folderview").remember(self.ui.file_chooser.path, display_mode)
+    end
     self:setupFileManagerDisplayMode(display_mode)
     if BookInfoManager:getSetting("unified_display_mode") then
         CoverBrowser.setupWidgetDisplayMode("history", display_mode)
@@ -634,14 +637,22 @@ function CoverBrowser:setDisplayMode(display_mode)
     end
 end
 
-function CoverBrowser:setupFileManagerDisplayMode(display_mode)
+-- Mode of the folder about to be shown: neither saved nor drawn here.
+-- Returns true if it is not the current one.
+function CoverBrowser:setFolderDisplayMode(display_mode)
+    local previous_mode = curr_display_modes["filemanager"]
+    self:setupFileManagerDisplayMode(display_mode, true)
+    return curr_display_modes["filemanager"] ~= previous_mode
+end
+
+function CoverBrowser:setupFileManagerDisplayMode(display_mode, is_folder_change)
     if not DISPLAY_MODES[display_mode] then
         display_mode = nil -- unknown mode, fallback to classic
     end
     if init_done and display_mode == curr_display_modes["filemanager"] then -- no change
         return
     end
-    if init_done then -- save new mode in db
+    if init_done and not is_folder_change then -- save new mode in db
         BookInfoManager:saveSetting(display_mode_db_names["filemanager"], display_mode)
     end
     -- remember current mode in module variable
@@ -669,7 +680,9 @@ function CoverBrowser:setupFileManagerDisplayMode(display_mode)
         FileChooser._do_filename_only = nil
         FileChooser._do_hint_opened = nil
         FileChooser._do_center_partial_rows = nil
-        self:refreshFileManagerInstance()
+        if not is_folder_change then
+            self:refreshFileManagerInstance()
+        end
         return
     end
 
@@ -701,7 +714,7 @@ function CoverBrowser:setupFileManagerDisplayMode(display_mode)
     end
     FileChooser._do_hint_opened = true -- dogear at bottom
 
-    if init_done then
+    if init_done and not is_folder_change then
         self:refreshFileManagerInstance()
     end
 end

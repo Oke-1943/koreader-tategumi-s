@@ -104,7 +104,7 @@ function ReaderMenu:initGesListener()
                 "tap_forward",
                 "tap_backward",
             },
-            handler = function(ges) return self:onTapShowMenu(ges) end,
+            handler = function(ges) return self:onTapShowMenu(ges, true) end,
         },
         {
             id = "readermenu_ext_tap",
@@ -129,7 +129,7 @@ function ReaderMenu:initGesListener()
                 "rolling_swipe",
                 "paging_swipe",
             },
-            handler = function(ges) return self:onSwipeShowMenu(ges) end,
+            handler = function(ges) return self:onSwipeShowMenu(ges, true) end,
         },
         {
             id = "readermenu_ext_swipe",
@@ -154,7 +154,7 @@ function ReaderMenu:initGesListener()
                 "rolling_pan",
                 "paging_pan",
             },
-            handler = function(ges) return self:onSwipeShowMenu(ges) end,
+            handler = function(ges) return self:onSwipeShowMenu(ges, true) end,
         },
         {
             id = "readermenu_ext_pan",
@@ -414,6 +414,11 @@ function ReaderMenu:onShowMenu(tab_index, do_not_show)
             tab_item_table = self.tab_item_table,
             show_parent = menu_container,
             not_shown = do_not_show,
+            header = not do_not_show and require("lite/scrubber"):new{
+                ui = self.ui,
+                width = Screen:getWidth(),
+                show_parent = menu_container,
+            } or nil,
         }
     else
         local Menu = require("ui/widget/menu")
@@ -481,16 +486,25 @@ function ReaderMenu:_getTabIndexFromLocation(ges)
     end
 end
 
-function ReaderMenu:onSwipeShowMenu(ges)
+-- is_top: from the top of the screen, which opens this menu. Anywhere else, the panel.
+function ReaderMenu:onSwipeShowMenu(ges, is_top)
     if self.activation_menu ~= "tap" and ges.direction == "south" then
-        require("lite/readerpanel").show(self.ui)
+        if is_top then
+            self:onShowMenu(self:_getTabIndexFromLocation(ges))
+        else
+            require("lite/readerpanel").show(self.ui)
+        end
         self.ui:handleEvent(Event:new("HandledAsSwipe")) -- cancel any pan scroll made
         return true
     end
 end
 
-function ReaderMenu:onTapShowMenu(ges)
+function ReaderMenu:onTapShowMenu(ges, is_top)
     if self.activation_menu ~= "swipe" then
+        if is_top then
+            self:onShowMenu(self:_getTabIndexFromLocation(ges))
+            return true
+        end
         return require("lite/readerpanel").show(self.ui)
     end
 end

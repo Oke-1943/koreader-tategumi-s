@@ -6,6 +6,7 @@ local GestureRange = require("ui/gesturerange")
 local InfoMessage = require("ui/widget/infomessage")
 local InputContainer = require("ui/widget/container/inputcontainer")
 local SpinWidget = require("ui/widget/spinwidget")
+local Spread = require("lite/spread")
 local UIManager = require("ui/uimanager")
 local logger = require("logger")
 local _ = require("gettext")
@@ -522,6 +523,12 @@ function ReaderZooming:onExitFlippingMode(zoom_mode)
 end
 
 function ReaderZooming:getZoom(pageno)
+    local spread = Spread.getLayout(self.ui, pageno, self.dimen)
+    if spread then
+        self.view:onBBoxUpdate(nil)
+        local zoom = spread[spread[1].page == pageno and 1 or 2].zoom
+        return zoom, zoom, zoom
+    end
     -- check if we're in bbox mode and work on bbox if that's the case
     local zoom
     local page_size = self.ui.document:getNativePageDimensions(pageno)

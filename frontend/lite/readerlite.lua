@@ -10,6 +10,7 @@ local EventListener = require("ui/widget/eventlistener")
 local Fonts = require("lite/fonts")
 local ImageBook = require("lite/imagebook")
 local Ruby = require("lite/ruby")
+local Spread = require("lite/spread")
 
 local ReaderLite = EventListener:extend{
     -- Set by ReaderUI:reloadDocument(): the document is reloaded (after a style
@@ -29,10 +30,12 @@ end
 -- CSS appended by ReaderTypeset after the style tweaks
 function ReaderLite:getCss()
     if self.is_image_book then return ImageBook.css end
-    local css = Ruby.getCss()
+    -- epub.css indents paragraphs: leave that to the book, whose own styles come after
+    local css = "p { text-indent: 0; }\n" .. Ruby.getCss()
     if self.horizontal then
         css = css .. "\n" .. HORIZONTAL_CSS
     end
+    css = css .. "\n" .. ImageBook.getImagePagesCss(self.image_pages)
     return css
 end
 
@@ -42,6 +45,10 @@ function ReaderLite:onDocSettingsLoad(config)
         config:saveSetting("lite_image_book", ImageBook.detect(self.document.file))
     end
     self.is_image_book = config:isTrue("lite_image_book")
+    if not self.is_image_book and config:hasNot("lite_image_pages") then
+        config:saveSetting("lite_image_pages", ImageBook.findImagePages(self.document.file))
+    end
+    self.image_pages = config:readSetting("lite_image_pages") or {}
     self.horizontal = config:isTrue("lite_horizontal")
     local is_reload = ReaderLite.is_reload
     ReaderLite.is_reload = false
@@ -62,6 +69,8 @@ function ReaderLite:isAtEnd()
     if not page or page > count then return false end
     if self.ui.rolling and self.document:getVisiblePageCount() > 1 then
         page = page + 1
+    elseif self.ui.paging then
+        page = select(2, Spread.getPages(self.ui, page)) or page
     end
     -- (getNextPage() may rely on a page count from before the last layout)
     return page >= count

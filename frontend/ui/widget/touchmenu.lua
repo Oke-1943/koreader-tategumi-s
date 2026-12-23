@@ -663,6 +663,7 @@ function TouchMenu:init()
 
     local menu_height = self.height and math.min(self.height, self.screen_size.h) or self.screen_size.h
     local items_height = menu_height - self.bar:getSize().h - self.footer_top_margin:getSize().h - self.footer:getSize().h
+        - (self.header and self.header:getSize().h or 0)
     self.max_per_page = math.floor(items_height / (self.item_height + self.split_height))
 
     self.bar:switchToTab(self.last_index or 1)
@@ -690,6 +691,9 @@ function TouchMenu:updateItems(target_page, target_item_id)
     self.layout = {}
     table.insert(self.item_group, self.bar)
     table.insert(self.layout, self.bar.icon_widgets) -- for the focusmanager
+    if self.header then -- optional widget below the tabs
+        table.insert(self.item_group, self.header)
+    end
 
     local idx_offset = (self.page - 1) * self.perpage
     for c = 1, self.perpage do

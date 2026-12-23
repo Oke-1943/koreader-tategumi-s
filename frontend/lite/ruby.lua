@@ -4,9 +4,9 @@ They apply to all books.
 ]]
 
 local Ruby = {
-    sizes = { 30, 36, 42, 50, 58, 66 },      -- % of the base text (42: html5.css)
-    spacings = { 0, 5, 10, 20, 30 },         -- letter-spacing, % of the ruby size
-    gaps = { 100, 130, 160, 200, 240 },      -- line-height, % (160: html5.css)
+    sizes = { 15, 20, 25, 30, 36, 42, 50, 58, 66, 80, 100, 130 },      -- % of the base text (42: html5.css)
+    spacings = { 0, 5, 10, 20, 30, 40, 50, 60 },         -- letter-spacing, % of the ruby size
+    gaps = { 50, 75, 100, 130, 160, 200, 240, 280, 320, 360, 400, 450, 500 }, -- line-height, % (160: html5.css)
     defaults = { show = true, size = 42, spacing = 0, gap = 160 },
 }
 

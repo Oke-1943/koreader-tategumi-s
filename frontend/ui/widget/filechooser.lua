@@ -335,7 +335,9 @@ function FileChooser:refreshPath()
     end
     local subtitle = not self.is_fm -- filemanager does it by itself
         and (self.ui.folder_shortcuts:getShortcutFullName(self.path) or BD.directory(filemanagerutil.abbreviate(self.path)))
-    self:switchItemTable(nil, self:genItemTableFromPath(self.path), self.path_items[self.path], itemmatch, subtitle)
+    local item_table = self:genItemTableFromPath(self.path)
+    require("lite/folderview").apply(self, item_table)
+    self:switchItemTable(nil, item_table, self.path_items[self.path], itemmatch, subtitle)
 end
 
 function FileChooser:changeToPath(path, focused_path)

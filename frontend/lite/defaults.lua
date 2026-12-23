@@ -19,6 +19,11 @@ local plugins_off = {
 -- Called before the UI language is set up
 function Defaults.apply()
     local settings = G_reader_settings
+    if settings:hasNot("lite_footer_tap_done") then -- (since version 2)
+        settings:makeTrue("lite_footer_tap_done")
+        local footer = settings:readSetting("footer")
+        if footer then footer.lock_tap = true end
+    end
     if settings:isTrue("lite_defaults_done") then return end
     settings:makeTrue("lite_defaults_done")
     if settings:hasNot("last_migration_date") and not require("libs/libkoreader-lfs").attributes(settings.file, "mode") then
@@ -55,6 +60,14 @@ function Defaults.applyForDevice(device)
     end
     if device:isAndroid() and G_reader_settings:hasNot("system_fonts") then
         G_reader_settings:makeTrue("system_fonts") -- (only the Japanese ones, see lite/fonts)
+    end
+    if device:isAndroid() then
+        -- The back key goes to the previous screen: book, its folder, parent folders
+        for key, value in pairs{ back_in_reader = "filebrowser", back_in_filemanager = "parent_folder" } do
+            if G_reader_settings:hasNot(key) then
+                G_reader_settings:saveSetting(key, value)
+            end
+        end
     end
     if G_reader_settings:hasNot("home_dir") and device.home_dir then
         -- Start where books usually are

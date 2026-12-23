@@ -342,7 +342,7 @@ function FileManager:setupLayout()
 
         self.file_dialog = ButtonDialog:new{
             title = is_file and BD.filename(file:match("([^/]+)$")) or BD.directory(file:match("([^/]+)$")),
-            title_align = "center",
+            title_align = "left",
             buttons = buttons,
         }
         UIManager:show(self.file_dialog)
@@ -472,7 +472,19 @@ function FileChooser:onBack()
             return true
         end
     elseif back_in_filemanager == "parent_folder" then
-        self:changeToPath(string.format("%s/..", self.path))
+        if self.path ~= G_reader_settings:readSetting("home_dir")
+                and self.path ~= Device.home_dir and self.path ~= "/" then
+            self:onFolderUp()
+            return true
+        end
+        -- Nothing above
+        UIManager:show(ConfirmBox:new{
+            text = _("Exit KOReader?"),
+            ok_text = _("Exit"),
+            ok_callback = function()
+                self:onClose()
+            end,
+        })
         return true
     end
 end

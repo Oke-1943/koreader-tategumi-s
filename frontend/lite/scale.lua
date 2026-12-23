@@ -9,7 +9,8 @@ factor is unchanged.
 
 local Scale = {
     -- User-selectable multipliers, "lite_ui_size" is an index in this table
-    steps = { 0.8, 0.9, 1, 1.12, 1.25 },
+    -- (from -1 to 7: the saved indexes of version 1 were 1 to 5)
+    steps = { [-1] = 0.6, [0] = 0.7, 0.8, 0.9, 1, 1.12, 1.25, 1.37, 1.5 },
     default_step = 3,
 }
 

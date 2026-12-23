@@ -15,7 +15,7 @@ function HomePanel.show(ui)
         local rows = {}
         if ui.coverbrowser then
             table.insert(rows, {
-                choice = tr("View", "表示"),
+                choice = tr("This folder", "フォルダ表示"),
                 options = {
                     { tr("Covers", "表紙"), "mosaic" },
                     { tr("Details", "表紙と情報"), "list" },

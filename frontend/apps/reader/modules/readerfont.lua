@@ -280,7 +280,7 @@ function ReaderFont:onChangeSize(delta)
 end
 
 function ReaderFont:onSetFontSize(size)
-    size = math.max(12, math.min(size, 255))
+    size = math.max(6, math.min(size, 255))
     self.configurable.font_size = size
     self.ui.document:setFontSize(Screen:scaleTextBySize(size))
     self.ui:handleEvent(Event:new("UpdatePos"))
@@ -289,7 +289,7 @@ function ReaderFont:onSetFontSize(size)
 end
 
 function ReaderFont:onSetLineSpace(space)
-    space = math.max(50, math.min(space, 200))
+    space = math.max(30, math.min(space, 400))
     self.configurable.line_spacing = space
     self.ui.document:setInterlineSpacePercent(space)
     self.ui:handleEvent(Event:new("UpdatePos"))

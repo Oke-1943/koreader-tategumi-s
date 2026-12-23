@@ -81,8 +81,9 @@ local Device = Generic:extend{
     hasExitOptions = no,
     hasEinkScreen = function() return android.isEink() end,
     hasColorScreen = android.isColorScreen() and yes or no,
-    hasFrontlight = android.hasLights,
-    hasNaturalLight = android.isWarmthDevice,
+    -- Brightness and warmth are left to the system
+    hasFrontlight = no,
+    hasNaturalLight = no,
     canRestart = no,
     canSuspend = no,
     firmware_rev = android.app.activity.sdkVersion,
@@ -137,6 +138,7 @@ end
 
 function Device:init()
     self.screen = require("ffi/framebuffer_android"):new{device = self, debug = logger.dbg}
+    require("lite/androidrotation").install(self.screen, android)
     self.powerd = require("device/android/powerd"):new{device = self}
 
     local event_map = dofile("frontend/device/android/event_map.lua")

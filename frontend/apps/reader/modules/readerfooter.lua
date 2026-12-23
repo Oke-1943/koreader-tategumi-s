@@ -517,7 +517,7 @@ ReaderFooter.default_settings = {
     progress_style_thin_height = 3, -- unscaled_size_check: ignore
     progress_style_thick_height = 7, -- unscaled_size_check: ignore
     hide_empty_generators = false,
-    lock_tap = false,
+    lock_tap = true, -- a tap at the bottom opens the panel
     items_separator = "bar",
     progress_pct_format = "0",
     pages_left_includes_current_page = false,
@@ -903,6 +903,18 @@ function ReaderFooter:setupTouchZones()
         ratio_w = DTAP_ZONE_MINIBAR.w, ratio_h = DTAP_ZONE_MINIBAR.h,
     }
     self.ui:registerTouchZones({
+        {
+            id = "readerfooter_pan",
+            ges = "pan",
+            screen_zone = footer_screen_zone,
+            handler = function(ges) return self:onPanFooter(ges) end,
+            overrides = {
+                "readerconfigmenu_ext_pan",
+                "readerconfigmenu_pan",
+                "rolling_pan",
+                "paging_pan",
+            },
+        },
         {
             id = "readerfooter_tap",
             ges = "tap",
@@ -2653,6 +2665,17 @@ function ReaderFooter:getChapterProgress(get_percentage, pageno)
         return current / total
     end
     return current .. " ⁄⁄ " .. total
+end
+
+-- Drag the progress bar
+function ReaderFooter:onPanFooter(ges)
+    if not self.view.footer_visible or self.settings.disable_progress_bar
+            or ges.mousewheel_direction
+            or math.abs(ges.relative.x) <= math.abs(ges.relative.y) then
+        return
+    end
+    require("lite/scrubber").showAtBottom(self.ui, ges.pos.x)
+    return true
 end
 
 function ReaderFooter:onHoldFooter(ges)

@@ -18,6 +18,12 @@ body { page-break-before: always !important; text-align: center !important; }
 img, image { width: 100% !important; }
 ]]
 
+ImageBook.page_css = [[
+@ { page-break-before: always !important; page-break-after: always !important; }
+@ body, @ body * { margin: 0 !important; padding: 0 !important; text-indent: 0 !important; }
+@ img, @ svg, @ image { width: 100% !important; height: 100% !important; max-width: none !important; max-height: none !important; }
+]]
+
 local images = { jpg = true, jpeg = true, png = true, gif = true, webp = true, bmp = true }
 local pages = { html = true, xhtml = true, htm = true }
 
@@ -38,6 +44,61 @@ function ImageBook.detect(file)
     end
     reader:close()
     return page_count >= 8 and image_count >= page_count * 0.8 and page_size / page_count < 2500
+end
+
+-- Pages with nothing but one image, in other books. They are found by their position
+-- in the reading order, which is also the number in the id of each DocFragment.
+function ImageBook.findImagePages(file)
+    local found = {}
+    if not file:lower():match("%.epub3?$") then return found end
+    local reader = require("ffi/archiver").Reader:new()
+    if not reader:open(file) then return found end
+    local opf_path
+    local sizes = {}
+    for entry in reader:iterate() do
+        if entry.mode == "file" then
+            sizes[entry.path] = entry.size
+            if entry.path:match("%.opf$") then opf_path = opf_path or entry.path end
+        end
+    end
+    local opf = opf_path and reader:extractToMemory(opf_path)
+    if opf then
+        local dir = opf_path:match("^(.*/)") or ""
+        local hrefs = {}
+        for item in opf:gmatch("<[%w:]*item%s[^>]*>") do
+            local id, href = item:match("%sid=[\"']([^\"']+)"), item:match("%shref=[\"']([^\"']+)")
+            if id and href then
+                hrefs[id] = dir .. href:gsub("%%(%x%x)", function(hex) return string.char(tonumber(hex, 16)) end)
+            end
+        end
+        local index = 0
+        for idref in opf:gmatch("<[%w:]*itemref%s[^>]-idref=[\"']([^\"']+)") do
+            local path = hrefs[idref]
+            if path and sizes[path] then
+                if sizes[path] < 4000 then -- (not worth reading the others)
+                    local body = (reader:extractToMemory(path) or ""):match("<body.*</body>") or ""
+                    local _, count = body:gsub("<[%w:]*ima?ge?[%s/]", "")
+                    local text = body:gsub("<!%-%-.-%-%->", ""):gsub("<title.-</title>", ""):gsub("<[^>]*>", ""):gsub("&#?%w+;", "")
+                    if count == 1 and not text:find("%S") then
+                        table.insert(found, index)
+                    end
+                end
+                index = index + 1
+            end
+        end
+    end
+    reader:close()
+    return found
+end
+
+-- Give each of these pages a screen of its own, filled by the image
+function ImageBook.getImagePagesCss(indexes)
+    local css = {}
+    for _, index in ipairs(indexes) do
+        local fragment = ('DocFragment[id="_doc_fragment_%d"]'):format(index)
+        table.insert(css, (ImageBook.page_css:gsub("@", fragment)))
+    end
+    return table.concat(css, "\n")
 end
 
 return ImageBook
