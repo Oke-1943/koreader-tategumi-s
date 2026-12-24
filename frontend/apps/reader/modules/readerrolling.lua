@@ -24,7 +24,8 @@ local band = bit.band
 -- subproceses doing background rerenderings.
 -- Used as:
 --   shared_state[0] = pid of current subprocess
---   shared_state[1] = 0 or 1, set by subprocess when rendering done, waiting to save cache
+--   shared_state[1] = set by subprocess when rendering done, waiting to save cache: 1, or 2 if the cache
+--                     would not be usable
 --   shared_state[2] = 0 or 1, set by main process when subprocess can go on saving cache
 local ffi = require("ffi")
 local shared_state_data = ffi.C.mmap(nil, 3*ffi.sizeof("uint32_t"), bit.bor(ffi.C.PROT_READ, ffi.C.PROT_WRITE),
@@ -991,6 +992,9 @@ function ReaderRolling:onGotoViewRel(diff)
         else
             new_page = new_page + diff*page_count
         end
+        if diff > 0 and self:switchToFullRendering(new_page) then
+            return true
+        end
         self:_gotoPage(new_page)
         if diff > 0 and old_page == self.current_page then
             self.ui:handleEvent(Event:new("EndOfBook"))
@@ -1742,6 +1746,13 @@ function ReaderRolling:handlePartialRerendering()
     end
 end
 
+function ReaderRolling:_closeWakeFd()
+    if self._rerendering_wake_fd then
+        ffi.C.close(self._rerendering_wake_fd)
+        self._rerendering_wake_fd = nil
+    end
+end
+
 function ReaderRolling:_waitOrKillCurrentRerenderingSubprocess(wait, kill)
     -- No need for an asynchronous collector: we'll explicitly call this and wait
     -- before going on, even when reloading, to avoid having multiple possibly huge
@@ -1755,6 +1766,7 @@ function ReaderRolling:_waitOrKillCurrentRerenderingSubprocess(wait, kill)
     end
     if ffiutil.isSubProcessDone(self._current_rerendering_pid) then
         self._current_rerendering_pid = nil
+        self:_closeWakeFd()
         return true
     end
     if kill then
@@ -1764,6 +1776,7 @@ function ReaderRolling:_waitOrKillCurrentRerenderingSubprocess(wait, kill)
     if wait then
         if ffiutil.isSubProcessDone(self._current_rerendering_pid, true) then
             self._current_rerendering_pid = nil
+            self:_closeWakeFd()
             return true
         end
     end
@@ -1776,17 +1789,8 @@ function ReaderRolling:setupRerenderingAutomation()
     end
 
     -- Once this is created and called, we shouldn't stay long on the current document,
-    -- we will reload it soon. So, disable standby during the whole steps.
-    UIManager:preventStandby()
-
-    -- Some states will step only when the user is idle
-    local last_input_event_time = UIManager:getTime() -- (we got here because of some input)
-    self._watchInputEvent = function()
-        -- :getTime(), although not accurate, should be good enough, see:
-        -- https://github.com/koreader/koreader/issues/9087#issuecomment-1419852952
-        last_input_event_time = UIManager:getTime()
-    end
-    UIManager.event_hook:register("InputEvent", self._watchInputEvent)
+    -- we will reload it soon. So, disable standby during the steps that do something.
+    self:_preventRerenderingStandby(true)
 
     local next_step_not_before
     self._stepRerenderingAutomation = function(next_step)
@@ -1794,16 +1798,14 @@ function ReaderRolling:setupRerenderingAutomation()
         logger.dbg("_stepRerenderingAutomation(", next_step, "), currently ", self.rendering_state)
         UIManager:unschedule(self._stepRerenderingAutomation)
         local reschedule = true
-        local prev_state = self.rendering_state
 
         if next_step == self.RENDERING_STATE.PARTIALLY_RERENDERED then
             -- rendering changed: may be the first, or some setting were changed
             -- before we ended all the steps and reload: cancel anything ongoing
             self:_waitOrKillCurrentRerenderingSubprocess(true, true)
             self.rendering_state = self.RENDERING_STATE.PARTIALLY_RERENDERED
-            -- Avoid setDirty("ui"), a "partial" has been issued by our caller:
-            prev_state = self.RENDERING_STATE.PARTIALLY_RERENDERED
             next_step_not_before = false
+            self:_preventRerenderingStandby(true)
 
         elseif next_step == self.RENDERING_STATE.FULL_RENDERING_IN_BACKGROUND then
             self.rendering_state = self.RENDERING_STATE.FULL_RENDERING_IN_BACKGROUND
@@ -1814,17 +1816,20 @@ function ReaderRolling:setupRerenderingAutomation()
                 -- it will just not display for long
                 logger.dbg("background rerendering not needed, current cache is usable")
                 self._current_rerendering_pid = nil -- have this mean no rerendering was needed
+                self._full_rendering_needed = false
             else
+                self._full_rendering_needed = true
                 self._current_rerendering_pid = self:_rerenderInBackground()
             end
 
         elseif next_step == self.RENDERING_STATE.FULL_RENDERING_READY then
-            -- Just show the new icon, work will happen at next schedule
+            -- Do not reload while a page is being read: this waits, without using any CPU,
+            -- for the page turn that enters another chapter (see switchToFullRendering()),
+            -- or for the book to be closed.
             self.rendering_state = self.RENDERING_STATE.FULL_RENDERING_READY
-
-        elseif next_step == self.RENDERING_STATE.RELOADING_DOCUMENT then
-            -- Just show the new icon, work will happen at next schedule
-            self.rendering_state = self.RENDERING_STATE.RELOADING_DOCUMENT
+            reschedule = false
+            Device:enableCPUCores(1)
+            self:_preventRerenderingStandby(false)
 
         else -- (from reschedule, next_step=nil)
 
@@ -1870,65 +1875,7 @@ function ReaderRolling:setupRerenderingAutomation()
                     return
                 end
 
-            elseif self.rendering_state == self.RENDERING_STATE.FULL_RENDERING_READY
-                or self.rendering_state == self.RENDERING_STATE.RELOADING_DOCUMENT then
-                -- We'll have to reload the document: we prefer doing it when the user is
-                -- idle "reading" (that is, ReaderUI is at top, and no input for some time)
-                -- to not surprise and interrupt him if he is turning pages, reading a dict
-                -- lookup result, or busy in some other widget or menu.
-                -- Let's go with 5s of idle time
-                local do_reload = false
-                local top_widget = UIManager:getTopmostVisibleWidget() or {}
-                if top_widget.name == "ReaderUI" then
-                    do_reload = true
-                    if self.ui.highlight.hold_pos or self.ui.highlight.select_mode then
-                        -- Not if text selection in progress (to not reload while the user
-                        -- is selecting, even if idle)
-                        do_reload = false
-                    elseif UIManager:getTime() < last_input_event_time + time.s(5) then
-                        -- Not idle long enough
-                        do_reload = false
-                    end
-                end
-                if self.rendering_state == self.RENDERING_STATE.FULL_RENDERING_READY then
-                    if do_reload then
-                        -- Transition to show the reload icon for at least 1s if the
-                        -- book reloads really fast. We'll redo the above conditions checks
-                        -- in case things happened in the meantime.
-                        self._stepRerenderingAutomation(self.RENDERING_STATE.RELOADING_DOCUMENT)
-                        return
-                    end
-                    -- Otherwise, conditions not yet met
-                else -- self.RENDERING_STATE.RELOADING_DOCUMENT
-                    if not do_reload then
-                        -- Stuff happened: transition back to previous state
-                        self._stepRerenderingAutomation(self.RENDERING_STATE.FULL_RENDERING_READY)
-                    else
-                        -- reload icon shown, ready to reload
-                        if self._current_rerendering_pid and not self:_waitOrKillCurrentRerenderingSubprocess(false) then
-                            -- Rendering subproces still alive, waiting for our signal to save its cache
-                            -- We need to let the subprocess save the cache, and only then reloadDocument.
-                            -- We need to block the UI so no other setting get changed, and the cache
-                            -- is sane to reload from.
-                            -- Let subprocess know it can save cache
-                            shared_state[2] = 1
-                            -- And wait for it to end (successfully or not)
-                            self:_waitOrKillCurrentRerenderingSubprocess(true)
-                        end
-                        -- Otherwise, no background rerendering needed, or the subprocess died: go on with the reload.
-                        -- We're done with background stuff and icon animations: reallow standby
-                        self.rendering_state = self.RENDERING_STATE.DO_RELOAD_DOCUMENT
-                        require("lite/quicklayout").is_reload = true
-                        self.ui:reloadDocument(nil, true) -- seamless reload (no infomsg, no flash)
-                    end
-                    return
-                end
             end
-        end
-        if self.rendering_state ~= prev_state and not self.quick_layout then
-            logger.dbg("_stepRerenderingAutomation", prev_state, ">", self.rendering_state)
-            -- Have ReaderView redraw and refresh ReaderFlipping and our state icon, avoiding flashes
-            UIManager:setDirty(self.view.dialog, "ui", self.view.flipping:getRefreshRegion())
         end
         if reschedule then
             UIManager:scheduleIn(1, self._stepRerenderingAutomation)
@@ -1937,30 +1884,76 @@ function ReaderRolling:setupRerenderingAutomation()
 end
 
 function ReaderRolling:tearDownRerenderingAutomation()
-    if self.quick_layout and self._current_rerendering_pid and shared_state[1] ~= 0
-            and self.rendering_state ~= self.RENDERING_STATE.DO_RELOAD_DOCUMENT then
-        -- Closed before the finished layout could be shown: have it stored for the next time
-        shared_state[2] = 1
-        self:_waitOrKillCurrentRerenderingSubprocess(true)
+    if self.rendering_state ~= self.RENDERING_STATE.DO_RELOAD_DOCUMENT and self:_storeFullRendering() then
+        -- Closed before the finished layout could be shown: it is there for the next time
         self.rendering_state = self.RENDERING_STATE.DO_RELOAD_DOCUMENT -- (keeps the cache file)
-        self.ui.doc_settings:saveSetting("lite_layout", self.quick_layout)
+        self.ui.doc_settings:saveSetting("lite_layout", self._full_rendering_signature)
     end
     if self._stepRerenderingAutomation then
         UIManager:unschedule(self._stepRerenderingAutomation)
         self._stepRerenderingAutomation = nil
-        UIManager:allowStandby()
     end
-    if self._watchInputEvent then
-        UIManager.event_hook:unregister("InputEvent", self._watchInputEvent)
-        self._watchInputEvent = nil
-    end
+    self:_preventRerenderingStandby(false)
     -- Be sure we don't let any zombie
     self:_waitOrKillCurrentRerenderingSubprocess(true, true)
     Device:enableCPUCores(1)
 end
 
+function ReaderRolling:_preventRerenderingStandby(prevent)
+    if prevent == (self._rerendering_standby_prevented or false) then return end
+    self._rerendering_standby_prevented = prevent
+    if prevent then
+        UIManager:preventStandby()
+    else
+        UIManager:allowStandby()
+    end
+end
+
+-- Have the subprocess store the layout it made. Returns false if there is none to use
+function ReaderRolling:_storeFullRendering()
+    if not self._current_rerendering_pid or shared_state[1] ~= 1
+            or self:_waitOrKillCurrentRerenderingSubprocess(false) then
+        return false
+    end
+    shared_state[2] = 1
+    ffi.C.write(self._rerendering_wake_fd, "x", 1)
+    self:_waitOrKillCurrentRerenderingSubprocess(true)
+    return true
+end
+
+-- The layout made in the background is only shown when going forward into another chapter:
+-- the page changes anyway, and this chapter would have to be laid out first.
+-- Returns true if this did turn the page.
+function ReaderRolling:switchToFullRendering(new_page)
+    if self.rendering_state ~= self.RENDERING_STATE.FULL_RENDERING_READY
+            or new_page > self.ui.document:getPageCount() then
+        return false
+    end
+    local function getChapter(xpointer)
+        return xpointer and xpointer:match("DocFragment%[(%d+)%]")
+    end
+    local xpointer = self.ui.document:getPageXPointer(new_page)
+    local chapter = getChapter(xpointer)
+    if not chapter or chapter == getChapter(self.ui.document:getXPointer()) then
+        return false
+    end
+    -- (no subprocess was needed if the stored layout is the right one)
+    if self._full_rendering_needed and not self:_storeFullRendering() then
+        return false
+    end
+    self.rendering_state = self.RENDERING_STATE.DO_RELOAD_DOCUMENT
+    self.xpointer = xpointer
+    require("lite/quicklayout").is_reload = true
+    self.ui:reloadDocument(nil, "page")
+    return true
+end
+
 function ReaderRolling:_rerenderInBackground()
     Device:enableCPUCores(2)
+    self._full_rendering_signature = require("lite/quicklayout").getSignature(self.ui)
+    -- The subprocess sleeps on this pipe once it is done
+    local wake_fds = ffi.new("int[2]")
+    if ffi.C.pipe(wake_fds) ~= 0 then return false end
 
     -- Set up mmap segment to exchange signals between main and sub processes
     shared_state[0] = 0
@@ -1985,12 +1978,9 @@ function ReaderRolling:_rerenderInBackground()
         -- (which happens when CSS properties "display:" and "white-space:" have changed for some nodes, which
         -- is rather rare with our style tweaks) here, and do the reload and rerendering in this same background
         -- subprocess, and doing this would hide this whole thing from the user, making the UX seamless.
-        -- But this would need a lot more memory, as we would then have 2 independent DOM in memory.
-        -- Ie. with a big book and KOReader taking 120 MB, the subprocess would additionally use:
-        -- - 60 MB when doing a simple rerendering
-        -- - 130 MB when doing a full load+render
-        -- So, let's not, and let the user handle that after the coming up reload.
-        if false and self.ui.document:isBuiltDomStale() then
+        -- This needs more memory, as we then have 2 independent DOM in memory (ie. with a big book, 130 MB
+        -- instead of 60 MB). If there is not enough, the subprocess dies, and the partial renderings stay.
+        if self.ui.document:isBuiltDomStale() then
             logger.info("background cre DOM may not be in sync with styles, doing a full reload")
             self.ui.document:invalidateCacheFile()
             -- Just doing this seems to work, we can keep the same LVDocView, no need for any
@@ -2015,10 +2005,13 @@ function ReaderRolling:_rerenderInBackground()
             -- Parent process is no longer waiting for this child
             os.exit(0)
         end
-        shared_state[1] = 1 -- done rendering, let parent know, and wait before saving cache
         shared_state[2] = 0 -- we're going to wait for this to become non-0
+        shared_state[1] = self.ui.document:isBuiltDomStale() and 2 or 1 -- done rendering, let parent know, and wait before saving cache
+        ffi.C.close(wake_fds[1])
+        local byte = ffi.new("char[1]")
         while true do
-            ffiutil.usleep(250000)
+            -- Until something is written, or the parent is gone
+            local count = ffi.C.read(wake_fds[0], byte, 1)
             if shared_state[0] ~= 0 and shared_state[0] ~= my_pid then
                 logger.info("rerendering subprocess: no longer waited, exiting")
                 os.exit(0)
@@ -2031,6 +2024,7 @@ function ReaderRolling:_rerenderInBackground()
             if shared_state[2] ~= 0 then
                 break -- we can go on
             end
+            if count == 0 then os.exit(0) end
         end
         logger.dbg("rerendering subprocess: going on saving cache")
         self.ui.document._document:close() -- should save the cache and clean things properly
@@ -2040,6 +2034,9 @@ function ReaderRolling:_rerenderInBackground()
     -- If the fork failed, or in _stepRerenderingAutomation() when we notice the subprocess has died
     -- (probably because of out of memory), should we disable partial rendering for this book?
     shared_state[0] = child_pid or 0
+    ffi.C.close(wake_fds[0])
+    self._rerendering_wake_fd = wake_fds[1]
+    if not child_pid then self:_closeWakeFd() end
     return child_pid
 end
 

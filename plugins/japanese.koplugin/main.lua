@@ -103,6 +103,61 @@ local function isPossibleJapaneseWord(str)
     return true
 end
 
+-- (see frontend/lite/wordfinder.lua)
+function Japanese:findWord(pos, callbacks)
+    local WordFinder = require("lite/wordfinder")
+    local function isRuby(xpointer)
+        return xpointer:find("/rt[%[/]") or xpointer:find("/rp[%[/]")
+    end
+    -- Where the character at xpointer ends, in the same text node
+    local function getEnd(xpointer)
+        local node, offset = xpointer:match("^(.*%.)(%d+)$")
+        return node and node .. (tonumber(offset) + 1)
+    end
+    local function getChar(xpointer)
+        local char_end = getEnd(xpointer)
+        local char = char_end and callbacks.get_text_in_range(xpointer, char_end)
+        if not char_end then return end
+        if not char or char == "" then return "" end -- (the end of a text node)
+        return WordFinder.kind(char) and char
+    end
+    local char = not isRuby(pos) and getChar(pos)
+    if not char or char == "" then return end
+    local block = pos:match("^(.*/p[%[/%.]%d*)") -- words do not go over paragraphs
+
+    local chars, positions, index = { char }, { pos }, 1
+    local function walk(step, max, add)
+        local current, count, tries = pos, 0, 0
+        while count < max and tries < 60 do
+            tries = tries + 1
+            local previous = current
+            current = step(current)
+            if not current or current == previous or (block and current:sub(1, #block) ~= block) then return end
+            if not isRuby(current) then
+                local next_char = getChar(current)
+                if not next_char then return end
+                if next_char ~= "" then
+                    add(next_char, current)
+                    count = count + 1
+                end
+            end
+        end
+    end
+    walk(callbacks.get_prev_char_pos, WordFinder.before, function(c, xpointer)
+        table.insert(chars, 1, c)
+        table.insert(positions, 1, xpointer)
+        index = index + 1
+    end)
+    walk(callbacks.get_next_char_pos, WordFinder.after, function(c, xpointer)
+        table.insert(chars, c)
+        table.insert(positions, xpointer)
+    end)
+    local first, last = WordFinder.find(chars, index, self.deinflector)
+    if first then
+        return positions[first], getEnd(positions[last])
+    end
+end
+
 --- Called from @{languagesupport.improveWordSelection} for Japanese text.
 -- Tries to expand the word selection defined by args.
 -- @param args arguments from language support
@@ -122,10 +177,15 @@ function Japanese:onWordSelection(args)
         return
     end
 
+    local pos0, pos1 = self:findWord(args.pos0, callbacks)
+    if pos0 then
+        return { pos0, pos1 }
+    end
+
     -- We reset the end of the range to pos0+1 because crengine will select
     -- half-width katakana (ｶﾀｶﾅ) in strange ways that often overshoots the
     -- end of words.
-    local pos0, pos1 = args.pos0, callbacks.get_next_char_pos(args.pos0)
+    pos0, pos1 = args.pos0, callbacks.get_next_char_pos(args.pos0)
 
     -- We try to advance the end position until we hit a word.
     --

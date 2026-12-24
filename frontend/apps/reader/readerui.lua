@@ -813,7 +813,8 @@ function ReaderUI:doShowReader(file, provider, seamless)
         FileManager.instance:onClose()
     end
 
-    UIManager:show(reader, seamless and "ui" or "full")
+    -- ("page": as when turning a page)
+    UIManager:show(reader, seamless == "page" and "partial" or seamless and "ui" or "full")
 end
 
 function ReaderUI:unlockDocumentWithPassword(document, try_again)

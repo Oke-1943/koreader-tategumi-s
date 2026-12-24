@@ -5,7 +5,8 @@ Measuring vertical text is what takes time: the engine loads the outline of each
 character. When there is no stored layout to reuse, the pages are first estimated with
 the simplest measuring, and only the chapter being read gets its real layout. The rest
 is what KOReader already does after a change of settings: a real layout made in the
-background and stored, that replaces the estimate while the reader is idle.
+background and stored. It replaces the estimate with a page turn that enters another
+chapter, or when the book is opened again: never while a page is being read.
 ]]
 
 local logger = require("logger")
@@ -84,5 +85,7 @@ function QuickLayout.onClose(ui)
         ui.doc_settings:saveSetting("lite_layout", getSignature(ui))
     end
 end
+
+QuickLayout.getSignature = getSignature
 
 return QuickLayout

@@ -6,7 +6,8 @@
 English-Japanese: EJDict-hand, public domain (CC0),
     https://github.com/kujirahand/EJDict
 Japanese: Wiktionary in Japanese, CC BY-SA 4.0, as extracted by https://kaikki.org/jawiktionary/
-    (only the meanings are kept, shortened to the first ones)
+    (all the text of the Japanese words; the categories, the links to sound files and the
+    tables of inflected forms are not shown, but the inflected forms can be looked up)
 """
 
 import gzip
@@ -70,78 +71,140 @@ def english(path):
     write("ejdict", "ejdict", "英和辞書 EJDict", "en-ja", "EJDict-hand (public domain, CC0)", entries)
 
 
-PARTS = {"noun": "名", "verb": "動", "adj": "形", "adj_noun": "形動", "adv": "副", "pron": "代",
-         "intj": "感", "conj": "接続", "particle": "助", "suffix": "接尾", "prefix": "接頭",
-         "adnominal": "連体", "name": "固有", "phrase": "句", "proverb": "諺", "abbrev": "略",
-         "counter": "助数", "num": "数", "aux": "助動", "idiom": "句"}
-POINTER = re.compile(r"^「?([^「」。、（）\s]{1,20}?)」?(?:の漢字表記|の異表記|の別表記|の表記揺れ|に同じ|を参照|を見よ)")
-KANA = re.compile(r"^[ぁ-ゖァ-ヺー・]+$")
-JAPANESE = re.compile(r"^[ぁ-ゖァ-ヺー・々〆ヶ〇\u3400-\u9fff\uf900-\ufaff]+$")
-MAX_SENSES, MAX_LENGTH = 8, 160
+TAGS = {"form-of": None, "no-gloss": None, "slang": "俗語", "abbreviation": "略語", "dated": "古用法",
+        "transitive": "他動詞", "intransitive": "自動詞", "figuratively": "比喩", "literary": "文語",
+        "Internet": "インターネット", "offensive": "侮蔑", "Christian": "キリスト教", "place": "地名",
+        "informal": "口語", "historical": "歴史", "onomatopoeic": "擬音・擬態", "broadly": "広義",
+        "dialectal": "方言", "initialism": "頭字語", "childish": "幼児語", "obsolete": "廃語",
+        "archaic": "古語", "rare": "まれ", "Judaism": "ユダヤ教", "vulgar": "卑語", "humorous": "おどけて",
+        "euphemistic": "婉曲", "rhetoric": "修辞", "Hinduism": "ヒンドゥー教", "neologism": "新語",
+        "especially": "特に", "literally": "字義どおり", "idiomatic": "慣用", "Russia": "ロシア",
+        "US": "米国", "UK": "英国", "Germany": "ドイツ", "French": "フランス語", "Canada": "カナダ",
+        "Spain": "スペイン", "Europe": "ヨーロッパ", "masculine": "男性", "feminine": "女性", "neuter": "中性",
+        "plural": "複数", "common": "通性"}
+RELATIONS = (("synonyms", "類義語"), ("antonyms", "対義語"), ("hypernyms", "上位語"), ("hyponyms", "下位語"),
+             ("holonyms", "全体語"), ("meronyms", "部分語"), ("coordinate_terms", "同位語"),
+             ("abbreviations", "略語"), ("derived", "派生語"), ("related", "関連語"),
+             ("collocations", "連語"), ("phrases", "成句"), ("proverbs", "熟語・ことわざ"),
+             ("cognates", "同系語"), ("anagrams", "アナグラム"))
+POINTER = re.compile(r"^「?([^「」。、（）\s]{1,20}?)」?(?:の漢字表記|の異表記|の別表記|の表記揺れ|の表記ゆれ|の略|に同じ|と同じ|を?参照|を見よ)。?")
+WORD = re.compile(r"^[ぁ-ゖァ-ヺー㐀-䶿一-鿿々〆]+$")
 
 
-def shorten(text):
-    text = re.sub(r"\s+", " ", text).strip()
-    if len(text) <= MAX_LENGTH:
-        return text
-    cut = text.rfind("。", 40, MAX_LENGTH)
-    return text[:cut + 1] if cut > 0 else text[:MAX_LENGTH] + "…"
+def clean(text):
+    return re.sub(r"\s+", " ", text).strip()
+
+
+def marks(item):
+    names = item.get("raw_tags", []) + [TAGS[tag] for tag in item.get("tags", []) if TAGS.get(tag)]
+    return "".join(f"〔{name}〕" for name in dict.fromkeys(names))
+
+
+def grouped(items, text):
+    """One line for each meaning that the items are about"""
+    groups = {}
+    for item in items:
+        value = text(item)
+        if value:
+            groups.setdefault(clean(item.get("sense", "")), []).append(value)
+    return [(f"（{sense}）" if sense else "") + "、".join(dict.fromkeys(values)) for sense, values in groups.items()]
+
+
+def section(title, lines):
+    return [f"［{title}］" + lines[0], *lines[1:]] if lines else []
+
+
+def article(data, targets):
+    """All the text of a word, with its meanings first"""
+    word, forms = data["word"], [form for form in data.get("forms", []) if form.get("form")]
+    readings = [f["form"] for f in forms if "transliteration" in f.get("tags", [])]
+    writings = [f["form"] for f in forms if {"kanji", "alternative", "canonical", "kyūjitai"} & set(f.get("tags", []))]
+    lines = []
+    head = f"【{'・'.join(dict.fromkeys(readings))}】 " if readings else ""
+    lines.append(f"{head}〔{data['pos_title']}〕{marks(data)}")
+    senses, last = [], None
+    for sense in data.get("senses", []):
+        glosses = [clean(gloss) for gloss in sense.get("glosses", [])]
+        glosses = [gloss for gloss in glosses if gloss]
+        if not glosses:
+            continue
+        details = [clean(e["text"]) + (f"（{clean(e['translation'])}）" if e.get("translation") else "")
+                   + (f"――{clean(e['ref'])}" if e.get("ref") else "") for e in sense.get("examples", []) if e.get("text")]
+        details = [f"　・{text}" for text in details] + [f"　注：{clean(note)}" for note in sense.get("notes", [])]
+        if len(glosses) > 1 and glosses[0] == last:  # sub-senses repeat the main one
+            senses[-1] += [f"　― {marks(sense)}{glosses[-1]}", *details]
+        else:
+            last = glosses[0]
+            senses.append([marks(sense) + glosses[0], *(f"　― {gloss}" for gloss in glosses[1:]), *details])
+    for number, texts in enumerate(senses, 1):
+        lines += [(f"{number}. " if len(senses) > 1 else "") + texts[0], *texts[1:]]
+    for target in targets:
+        lines.append(f"→{target}")
+    if word not in writings and writings:
+        lines += section("表記", ["、".join(dict.fromkeys(writings))])
+    lines += section("注記", [clean(note) for note in data.get("notes", [])])
+    lines += section("語源", [clean(text) for text in data.get("etymology_texts", [])])
+    lines += section("発音", ["、".join(dict.fromkeys(s["ipa"] for s in data.get("sounds", []) if s.get("ipa")))]
+                     if any(s.get("ipa") for s in data.get("sounds", [])) else [])
+    homophones = [h if isinstance(h, str) else h.get("word", "") for s in data.get("sounds", []) for h in
+                  (s.get("homophones") if isinstance(s.get("homophones"), list) else [s.get("homophones")]) if h]
+    lines += section("同音語", ["、".join(dict.fromkeys(homophones))] if homophones else [])
+    for key, title in RELATIONS:
+        lines += section(title, grouped(data.get(key, []), lambda item: item.get("word")))
+    lines += section("諸言語", grouped(data.get("descendants", []),
+                     lambda item: item.get("word") and f"{item.get('lang', '')} {item['word']}"))
+    languages = {}
+    for item in data.get("translations", []):
+        if item.get("word"):
+            text = item["word"] + (f" ({item['roman']})" if item.get("roman") else "") + marks(item)
+            languages.setdefault(clean(item.get("sense", "")), {}).setdefault(item.get("lang", ""), []).append(text)
+    first = lambda pair: pair[0] != "英語"
+    lines += section("訳語", [(f"（{sense}）" if sense else "") + "；".join(
+        f"{lang} {', '.join(dict.fromkeys(texts))}" for lang, texts in sorted(names.items(), key=first))
+        for sense, names in languages.items()])
+    return "\n".join(lines), bool(senses)
 
 
 def japanese(path):
     found, pointers, forms = {}, {}, {}
+    fits = lambda word: len(word.encode()) < 256
     with gzip.open(path, "rt", encoding="utf-8") as lines:
         for line in lines:
             data = json.loads(line)
-            if data.get("lang_code") != "ja":
+            word = data.get("word")
+            if data.get("lang_code") != "ja" or not word or not fits(word):
                 continue
-            word = data["word"]
-            if not JAPANESE.match(word) or len(word) > 30:
-                continue
-            senses = []
+            targets, others = [], []
             for sense in data.get("senses", []):
-                glosses = sense.get("glosses")
-                if not glosses:
-                    continue
-                pointer = POINTER.match(glosses[0])
+                pointer = POINTER.match(sense["glosses"][0]) if sense.get("glosses") else None
                 if pointer and pointer[1] != word:
-                    pointers.setdefault(word, []).append(pointer[1])
-                    continue
-                # Sub-senses repeat the main one
-                text = shorten(glosses[-1])
-                if text and text not in senses:
-                    senses.append(text)
-            names = [form.get("form", "") for form in data.get("forms", [])]
-            names = [name for name in names if JAPANESE.match(name) and len(name) <= 30]
-            if senses:
-                reading = next((n for n in names if KANA.match(n)), None) if not KANA.match(word) else None
-                found.setdefault(word, []).append((data.get("pos"), reading, senses))
-                forms.setdefault(word, []).extend(names)
+                    targets.append(pointer[1])
+                elif sense.get("glosses"):
+                    others.append(sense)
+            # "Other way to write ...": replaced with what it is about
+            text, has_senses = article(data, [])
+            only_pointer = targets and not others and not (set(data) & {key for key, _ in RELATIONS}
+                                                           | set(data) & {"translations", "notes", "etymology_texts"})
+            pointers.setdefault(word, []).extend(targets)
+            if not only_pointer and (has_senses or text.count("\n")):
+                found.setdefault(word, []).append(text)
+            forms.setdefault(word, []).extend(form["form"] for form in data.get("forms", []) if form.get("form"))
 
-    def render(word):
-        parts = []
-        for pos, reading, senses in found[word]:
-            head = " ".join(filter(None, [f"【{reading}】" if reading else "",
-                                          f"〔{PARTS[pos]}〕" if pos in PARTS else ""]))
-            shown = senses[:MAX_SENSES]
-            body = shown[0] if len(shown) == 1 else "\n".join(f"{i}. {t}" for i, t in enumerate(shown, 1))
-            parts.append(f"{head}{chr(10) if len(shown) > 1 and head else ' ' if head else ''}{body}")
-        return "\n".join(parts)
-
-    entries = {word: render(word) for word in found}
+    entries = {word: "\n\n".join(dict.fromkeys(texts)) for word, texts in found.items()}
+    own = dict(entries)
     for word, targets in pointers.items():
-        targets = [t for t in dict.fromkeys(targets) if t in found]
-        if not targets:
-            continue
-        if word in found:  # has meanings of its own too
-            entries[word] += "".join(f"\n→{t}\n{render(t)}" for t in targets if t != word)
-        else:
-            entries[word] = "\n".join(f"→{t}\n{render(t)}" for t in targets)
+        texts = [f"→{t}\n{own[t]}" for t in dict.fromkeys(targets) if t in own and t != word]
+        if texts:
+            entries[word] = "\n\n".join(([own[word]] if word in own else []) + texts)
     # Other ways to write a word, and what it becomes in a sentence
+    full = set(entries)
     for word, names in forms.items():
         for name in names:
-            if len(name) >= 2 and name not in entries:
+            if len(name) >= 2 and fits(name) and name not in entries and word in full:
                 entries[name] = (None, word)
+    # For the recognition of words on a long press (frontend/lite/wordfinder.lua)
+    words = sorted(word.encode() for word in found.keys() | pointers.keys() if len(word) <= 12 and WORD.match(word))
+    (OUTPUT / "words.txt").write_bytes(b"\n" + b"\n".join(words) + b"\n")
     write("jawiktionary", "jawiktionary", "国語辞書 ウィクショナリー", "ja-ja",
           "ウィクショナリー日本語版 (CC BY-SA 4.0) https://ja.wiktionary.org/ via kaikki.org", entries)
 
@@ -157,8 +220,9 @@ ejdict: EJDict-hand, public domain (CC0 1.0)
 
 jawiktionary: made from Wiktionary in Japanese by its contributors, under CC BY-SA 4.0
     https://ja.wiktionary.org/  https://creativecommons.org/licenses/by-sa/4.0/
-    Extracted by wiktextract (https://kaikki.org/jawiktionary/). Changed: only the
-    meanings of the Japanese words are kept, and long ones are shortened.
+    Extracted by wiktextract (https://kaikki.org/jawiktionary/). Changed: laid out as
+    plain text, without the categories, the links to sound files, and the tables of
+    inflected forms.
 """, encoding="utf-8", newline="\n")
 
 

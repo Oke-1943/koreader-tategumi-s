@@ -1657,7 +1657,7 @@ function ReaderHighlight:_resetHoldTimer(clear)
                 handle_long_hold = false
             end
         end
-        if handle_long_hold and not self.long_hold_disabled then
+        if handle_long_hold and not self.long_hold_disabled and not require("lite/selection").canHandle(self) then
             UIManager:scheduleIn(G_reader_settings:readSetting("highlight_long_hold_threshold_s")
                 or GestureDetector.LONG_HOLD_INTERVAL_S, self.long_hold_reached_action)
         end
@@ -2274,6 +2274,12 @@ function ReaderHighlight:onHoldRelease()
         return true
     end
 
+    local Selection = require("lite/selection")
+    if self.hold_pos and Selection.canHandle(self) then
+        Selection.open(self)
+        return true
+    end
+
     if self.is_word_selection then -- single-word selection
         if long_final_hold or G_reader_settings:isTrue("highlight_action_on_single_word") then
             self.is_word_selection = false
@@ -2716,7 +2722,7 @@ function ReaderHighlight:showHighlightPrompt(caller_callback, prompt)
         if select_color then
             self:showHighlightPrompt(caller_callback, "color")
         else
-            local index = self:saveHighlight(true)
+            local index = self:saveHighlight(not self.selected_text.is_exact)
             self:clear()
             if caller_callback then
                 caller_callback(index)
