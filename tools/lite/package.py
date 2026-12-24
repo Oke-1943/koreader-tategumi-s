@@ -31,7 +31,8 @@ LANGUAGES = {"ja", "templates"}
 
 # Same length as the original ones, so that no table has to be rebuilt.
 APP_ID = ("org.koreader.launcher", "org.koreader.tatelite")
-APP_LABEL = ("KOReader", "Tategumi")
+APP_NAME = "KOReader-s"
+APP_LABEL = ("KOReader", APP_NAME) # (any length)
 
 
 def overlay(payload: Path) -> str:
@@ -65,12 +66,39 @@ def replace_once(data: bytes, old: bytes, new: bytes) -> bytes:
     return data.replace(old, new)
 
 
+def replace_string(data: bytes, old: str, new: str) -> bytes:
+    """Replace a string of the UTF-16 pool at the start of a binary XML file."""
+    kind, _, total = struct.unpack_from("<HHI", data, 0)
+    pool, _, size, count, styles, flags, start, _ = struct.unpack_from("<HHIIIIII", data, 8)
+    if (kind, pool) != (3, 1) or styles or flags & 0x100 or total != len(data):
+        raise SystemExit("unexpected manifest format")
+    strings = []
+    for offset in struct.unpack_from(f"<{count}I", data, 8 + 28):
+        at = 8 + start + offset
+        length = struct.unpack_from("<H", data, at)[0]
+        if length & 0x8000:
+            raise SystemExit("unexpected long string in the manifest")
+        strings.append(data[at + 2:at + 2 + length * 2].decode("utf-16le"))
+    if strings.count(old) != 1:
+        raise SystemExit(f"unexpected content: {old!r} found {strings.count(old)} times")
+    strings[strings.index(old)] = new
+    offsets, content = [], b""
+    for text in strings:
+        offsets.append(len(content))
+        content += struct.pack("<H", len(text)) + text.encode("utf-16le") + b"\0\0"
+    content += b"\0" * (-len(content) % 4)
+    start = 28 + 4 * count
+    header = struct.pack("<HHIIIIII", 1, 28, start + len(content), count, 0, flags, start, 0)
+    body = header + struct.pack(f"<{count}I", *offsets) + content + data[8 + size:]
+    return struct.pack("<HHI", 3, 8, 8 + len(body)) + body
+
+
 def patch_manifest(data: bytes) -> bytes:
     def entry(text):  # entry of a UTF-16 string pool
         return struct.pack("<H", len(text)) + text.encode("utf-16le") + b"\0\0"
     data = replace_once(data, entry(APP_ID[0]), entry(APP_ID[1]))
     data = replace_once(data, entry(APP_ID[0] + ".provider"), entry(APP_ID[1] + ".provider"))
-    return replace_once(data, entry(APP_LABEL[0]), entry(APP_LABEL[1]))
+    return replace_string(data, *APP_LABEL)
 
 
 def patch_dex(data: bytes) -> bytes:
@@ -143,12 +171,12 @@ def android(args):
 KUAL_MENU = {
     "items": [
         {
-            "name": "KOReader Tategumi Simple",
+            "name": APP_NAME,
             "priority": 0,
             "action": "/mnt/us/koreader-lite/koreader.sh",
             "params": "--kual",
             "status": False,
-            "internal": "status Start KOReader Tategumi Simple",
+            "internal": f"status Start {APP_NAME}",
         },
     ],
 }
@@ -173,16 +201,16 @@ def kindle(args):
         (extension / "config.xml").write_text("""<?xml version="1.0" encoding="UTF-8"?>
 <extension>
     <information>
-        <name>KOReader Tategumi Simple</name>
+        <name>%s</name>
         <version>%s</version>
-        <author>koreader-tategumi-simple</author>
+        <author>koreader-tategumi-s</author>
         <id>koreader-lite</id>
     </information>
     <menus>
         <menu type="json" dynamic="true">menu.json</menu>
     </menus>
 </extension>
-""" % LITE_VERSION, newline="\n")
+""" % (APP_NAME, LITE_VERSION), newline="\n")
         Path(args.output).unlink(missing_ok=True)
         with zipfile.ZipFile(args.output, "w", zipfile.ZIP_DEFLATED, compresslevel=9) as target:
             for path in sorted(root.rglob("*")):

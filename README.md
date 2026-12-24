@@ -1,10 +1,25 @@
-# koreader-tategumi シンプル版
+# koreader-tategumi-s
 
 電子書籍リーダー [KOReader](https://github.com/koreader/koreader) を縦書きに対応させた [koreader-tategumi](https://github.com/m-tky/koreader-tategumi) の、非公式のフォークである。縦書きの組版と描画、対応形式などの土台は、KOReaderとkoreader-tategumiの開発者によるもので、このフォークは主に画面と操作を変えている。このフォークで起きた不具合は、KOReaderやkoreader-tategumiには報告しないでほしい。
 
-縦書きの小説と右から左へめくるコミックを読むための機能だけを画面に出し、ほかの設定は「コマンド」と画面上側のメニューに移した。本家と同じ端末に入れても、アプリと設定は別々に保存される。
+本家のkoreader-tategumiと同じ端末に入れても、アプリと設定は別々に保存される。ファイルは [Releases](https://github.com/Oke-1943/koreader-tategumi-s/releases) からダウンロードする。
 
-本家のREADMEは [doc/README.tategumi.md](doc/README.tategumi.md) にある。
+## koreader-tategumiから変えた点
+
+読書中によく使う操作だけを画面に出し、縦書きの本を開くまでの待ち時間を短くした。
+
+- **画面**：読書中は画面の中央をタップすると、下側に低いパネルが開く。進捗バー、章の移動、10ページ移動があり、文字や行間は「設定」から変える。ほかの設定は、画面の上端をタップすると開くメニューと「コマンド」に移した。
+- **ルビ**：表示と非表示、大きさ、字間、本文との間を、ボタン、スライダ、数値の入力で変えられる。行間を狭くしたときに、ルビと本文の間隔まで縮んで重なる問題を直した。
+- **開く速さ**：縦書きの長い本は、読む章だけを先に組んで表示し、残りは裏で組む。Boox Note Air 3Cで長編小説を初めて開く時間は、この仕組みを入れる前の7.4秒から1.2秒になった。
+- **画面部品の大きさ**：画素数だけでなく画素密度からも決めるので、10インチ級の端末でもボタンや文字が大きくなりすぎない。
+- **本棚**：作者、シリーズ、題名で並べる「ライブラリ」を加えた。calibreの書誌情報と読みを使い、巻数の順に並べる。表紙の下に題名も出せる。
+- **本を開く位置**：最後まで読んだ本は、次に表紙から開く。途中の本は続きから開く。
+- **辞書**：国語辞書と英和辞書を最初から入れた。
+- **Android**：「戻る」で本を閉じ、前の画面に戻る。ネットワークや電池など、端末側で設定する項目と、その裏の処理を外した。
+
+縦書きを描画するエンジンは、本家の配布物に入っているものをそのまま使っている。配布するのはAndroid(arm64)用とKindle(kindlehf)用だけで、Koboなど、ほかの端末用は本家にある。本家の説明は [doc/README.tategumi.md](doc/README.tategumi.md) で読める。
+
+## 画面
 
 | 読書画面 | 移動のパネル | 設定 |
 | --- | --- | --- |
@@ -112,12 +127,12 @@ CBZなどのコミックは、画面を横向きにすると2ページを並べ�
 
 ## 導入
 
-APKとzipは [Releases](https://github.com/Oke-1943/koreader-tategumi/releases) からダウンロードする。
+APKとzipは [Releases](https://github.com/Oke-1943/koreader-tategumi-s/releases) からダウンロードする。
 
 ### Android
 
-1. `koreader-tategumi-simple-android-arm64.apk` を端末にコピーして開く。
-2. アプリ「Tategumi」を起動し、ファイルへのアクセスを許可する。
+1. `koreader-tategumi-s-android-arm64.apk` を端末にコピーして開く。
+2. アプリ「KOReader-s」を起動し、ファイルへのアクセスを許可する。
 
 設定は内部ストレージの `koreader-lite` に保存される。
 
@@ -127,7 +142,7 @@ Kindle版は実機で動かしていない。試す場合は、Kindleの中の�
 
 脱獄(jailbreak)とKUALの導入が済んでいる必要がある。
 
-1. KindleをPCにつなぎ、`koreader-tategumi-simple-kindlehf-untested.zip` の中身をKindleの最上位のフォルダに展開する。
+1. KindleをPCにつなぎ、`koreader-tategumi-s-kindlehf-untested.zip` の中身をKindleの最上位のフォルダに展開する。
 2. PCから取り外し、KUALから起動する。
 
 ## ビルド
@@ -144,7 +159,7 @@ LITE_KEYSTORE_PASS=<鍵のパスワード> python tools/lite/package.py android 
 
 更新版のAPKは、前の版と同じ鍵で署名しないと上書きで導入できない。版の番号は `tools/lite/VERSION` に書く。
 
-## 本家から変えたところ
+## コードの構成
 
 - フォーク固有のコードは `frontend/lite/` にまとめた。上流のファイルへの変更は、そこを呼び出す部分が中心である。
 - 使わないプラグインは初回起動時に無効にする。「コマンド」の「プラグイン管理」で有効にできる。
