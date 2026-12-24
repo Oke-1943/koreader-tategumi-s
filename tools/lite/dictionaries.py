@@ -6,7 +6,7 @@
 English-Japanese: EJDict-hand, public domain (CC0),
     https://github.com/kujirahand/EJDict
 Japanese: Wiktionary in Japanese, CC BY-SA 4.0, as extracted by https://kaikki.org/jawiktionary/
-    (all the text of the Japanese words; the categories, the links to sound files and the
+    (all the text of the Japanese words; the translations, the categories, the links to sound files and the
     tables of inflected forms are not shown, but the inflected forms can be looked up)
 """
 
@@ -86,7 +86,7 @@ RELATIONS = (("synonyms", "類義語"), ("antonyms", "対義語"), ("hypernyms",
              ("holonyms", "全体語"), ("meronyms", "部分語"), ("coordinate_terms", "同位語"),
              ("abbreviations", "略語"), ("derived", "派生語"), ("related", "関連語"),
              ("collocations", "連語"), ("phrases", "成句"), ("proverbs", "熟語・ことわざ"),
-             ("cognates", "同系語"), ("anagrams", "アナグラム"))
+             ("anagrams", "アナグラム"))
 POINTER = re.compile(r"^「?([^「」。、（）\s]{1,20}?)」?(?:の漢字表記|の異表記|の別表記|の表記揺れ|の表記ゆれ|の略|に同じ|と同じ|を?参照|を見よ)。?")
 WORD = re.compile(r"^[ぁ-ゖァ-ヺー㐀-䶿一-鿿々〆]+$")
 
@@ -151,17 +151,6 @@ def article(data, targets):
     lines += section("同音語", ["、".join(dict.fromkeys(homophones))] if homophones else [])
     for key, title in RELATIONS:
         lines += section(title, grouped(data.get(key, []), lambda item: item.get("word")))
-    lines += section("諸言語", grouped(data.get("descendants", []),
-                     lambda item: item.get("word") and f"{item.get('lang', '')} {item['word']}"))
-    languages = {}
-    for item in data.get("translations", []):
-        if item.get("word"):
-            text = item["word"] + (f" ({item['roman']})" if item.get("roman") else "") + marks(item)
-            languages.setdefault(clean(item.get("sense", "")), {}).setdefault(item.get("lang", ""), []).append(text)
-    first = lambda pair: pair[0] != "英語"
-    lines += section("訳語", [(f"（{sense}）" if sense else "") + "；".join(
-        f"{lang} {', '.join(dict.fromkeys(texts))}" for lang, texts in sorted(names.items(), key=first))
-        for sense, names in languages.items()])
     return "\n".join(lines), bool(senses)
 
 
@@ -184,7 +173,7 @@ def japanese(path):
             # "Other way to write ...": replaced with what it is about
             text, has_senses = article(data, [])
             only_pointer = targets and not others and not (set(data) & {key for key, _ in RELATIONS}
-                                                           | set(data) & {"translations", "notes", "etymology_texts"})
+                                                           | set(data) & {"notes", "etymology_texts"})
             pointers.setdefault(word, []).extend(targets)
             if not only_pointer and (has_senses or text.count("\n")):
                 found.setdefault(word, []).append(text)
@@ -221,7 +210,7 @@ ejdict: EJDict-hand, public domain (CC0 1.0)
 jawiktionary: made from Wiktionary in Japanese by its contributors, under CC BY-SA 4.0
     https://ja.wiktionary.org/  https://creativecommons.org/licenses/by-sa/4.0/
     Extracted by wiktextract (https://kaikki.org/jawiktionary/). Changed: laid out as
-    plain text, without the categories, the links to sound files, and the tables of
+    plain text, without the translations, the categories, the links to sound files, and the tables of
     inflected forms.
 """, encoding="utf-8", newline="\n")
 

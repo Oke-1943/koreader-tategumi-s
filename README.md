@@ -35,7 +35,7 @@
 
 | 対象 | 状況 |
 | --- | --- |
-| Android(arm64) | Androidエミュレータで各機能を確かめた。Boox Note Air 3Cでは、起動と、縦書きの小説を開けることを確かめた。 |
+| Android(arm64) | Androidエミュレータで各機能を確かめた。Boox Note Air 3Cでは、以前の版で、起動と、縦書きの小説を開けることを確かめた。 |
 | **Kindle(kindlehf)：未確認版** | **実機で一度も動かしていない。** 配布用のファイルを作れることだけを確かめた。起動しない場合や、表示が崩れる場合がある。 |
 
 ## 使い方
@@ -105,7 +105,7 @@
 国語辞書と英和辞書が入っている。ほかのStarDict形式の辞書は、Android版では内部ストレージの `koreader-lite/data/dict`、Kindle版ではアプリのフォルダの `data/dict` に置く。
 
 - 英和辞書：[EJDict-hand](https://github.com/kujirahand/EJDict)。パブリックドメイン(CC0)。
-- 国語辞書：[ウィクショナリー日本語版](https://ja.wiktionary.org/)の日本語の項目を、語義、用例、語源、類義語、訳語などを省かずに入れた。載せていないのは、活用表、分類、音声へのリンク。CC BY-SA 4.0。データは [kaikki.org](https://kaikki.org/jawiktionary/) が抽出したものを使った。
+- 国語辞書：[ウィクショナリー日本語版](https://ja.wiktionary.org/)の日本語の項目を、語義、用例、語源、類義語などを省かずに入れた。載せていないのは、外国語の訳、活用表、分類、音声へのリンク。CC BY-SA 4.0。データは [kaikki.org](https://kaikki.org/jawiktionary/) が抽出したものを使った。
 
 辞書のファイルは `tools/lite/dictionaries.py` で作る。
 
