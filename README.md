@@ -1,4 +1,4 @@
-# koreader-tategumi-lite
+# koreader-tategumi シンプル版
 
 電子書籍リーダー [KOReader](https://github.com/koreader/koreader) を縦書きに対応させた [koreader-tategumi](https://github.com/m-tky/koreader-tategumi) の、非公式のフォークである。縦書きの組版と描画、対応形式などの土台は、KOReaderとkoreader-tategumiの開発者によるもので、このフォークは主に画面と操作を変えている。このフォークで起きた不具合は、KOReaderやkoreader-tategumiには報告しないでほしい。
 
@@ -116,7 +116,7 @@ APKとzipは [Releases](https://github.com/Oke-1943/koreader-tategumi/releases) 
 
 ### Android
 
-1. `koreader-tategumi-lite-<版>-android-arm64.apk` を端末にコピーして開く。
+1. `koreader-tategumi-simple-android-arm64.apk` を端末にコピーして開く。
 2. アプリ「Tategumi」を起動し、ファイルへのアクセスを許可する。
 
 設定は内部ストレージの `koreader-lite` に保存される。
@@ -127,7 +127,7 @@ Kindle版は実機で動かしていない。試す場合は、Kindleの中の�
 
 脱獄(jailbreak)とKUALの導入が済んでいる必要がある。
 
-1. KindleをPCにつなぎ、`koreader-tategumi-lite-<版>-kindlehf-untested.zip` の中身をKindleの最上位のフォルダに展開する。
+1. KindleをPCにつなぎ、`koreader-tategumi-simple-kindlehf-untested.zip` の中身をKindleの最上位のフォルダに展開する。
 2. PCから取り外し、KUALから起動する。
 
 ## ビルド

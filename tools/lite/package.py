@@ -143,12 +143,12 @@ def android(args):
 KUAL_MENU = {
     "items": [
         {
-            "name": "KOReader Tategumi Lite",
+            "name": "KOReader Tategumi Simple",
             "priority": 0,
             "action": "/mnt/us/koreader-lite/koreader.sh",
             "params": "--kual",
             "status": False,
-            "internal": "status Start KOReader Tategumi Lite",
+            "internal": "status Start KOReader Tategumi Simple",
         },
     ],
 }
@@ -173,9 +173,9 @@ def kindle(args):
         (extension / "config.xml").write_text("""<?xml version="1.0" encoding="UTF-8"?>
 <extension>
     <information>
-        <name>KOReader Tategumi Lite</name>
+        <name>KOReader Tategumi Simple</name>
         <version>%s</version>
-        <author>koreader-tategumi-lite</author>
+        <author>koreader-tategumi-simple</author>
         <id>koreader-lite</id>
     </information>
     <menus>
