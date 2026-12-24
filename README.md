@@ -112,7 +112,7 @@ CBZなどのコミックは、画面を横向きにすると2ページを並べ�
 
 ## 導入
 
-APKとzipは、「[ビルド](#ビルド)」の手順で作る。
+APKとzipは [Releases](https://github.com/Oke-1943/koreader-tategumi/releases) からダウンロードする。
 
 ### Android
 
@@ -127,7 +127,7 @@ Kindle版は実機で動かしていない。試す場合は、Kindleの中の�
 
 脱獄(jailbreak)とKUALの導入が済んでいる必要がある。
 
-1. KindleをPCにつなぎ、`koreader-tategumi-lite-<版>-kindlehf.zip` の中身をKindleの最上位のフォルダに展開する。
+1. KindleをPCにつなぎ、`koreader-tategumi-lite-<版>-kindlehf-untested.zip` の中身をKindleの最上位のフォルダに展開する。
 2. PCから取り外し、KUALから起動する。
 
 ## ビルド
