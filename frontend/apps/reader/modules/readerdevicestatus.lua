@@ -15,6 +15,8 @@ local ReaderDeviceStatus = WidgetContainer:extend{
     memory_confirm_box = nil,
 }
 
+if Device:isAndroid() then return ReaderDeviceStatus end -- the system watches the battery
+
 function ReaderDeviceStatus:init()
     if Device:hasBattery() then
         self.battery_interval_m = G_reader_settings:readSetting("device_status_battery_interval_minutes", 10)

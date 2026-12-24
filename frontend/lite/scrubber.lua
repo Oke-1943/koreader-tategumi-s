@@ -30,9 +30,18 @@ local Scrubber = InputContainer:extend{
 
 local gestures = { "tap", "pan", "pan_release", "swipe", "multiswipe", "hold", "hold_pan", "hold_release" }
 
-function Scrubber:init()
+function Scrubber:setUp()
     self.pages = self.ui.document:getPageCount()
     self.page = math.min(self.ui:getCurrentPage(), self.pages)
+    self.invert_direction = self.ui.view:shouldInvertPageProgression()
+end
+
+function Scrubber:getPercentage()
+    return self.page / self.pages
+end
+
+function Scrubber:init()
+    self:setUp()
     local padding = Screen:scaleBySize(12)
     self.bar_width = self.width - 2 * padding
     self.label = TextWidget:new{
@@ -42,22 +51,27 @@ function Scrubber:init()
     }
     self.bar = ProgressWidget:new{
         width = self.bar_width,
-        height = Screen:scaleBySize(16),
-        percentage = self.page / self.pages,
-        invert_direction = self.ui.view:shouldInvertPageProgression(),
+        height = Screen:scaleBySize(20),
+        percentage = self:getPercentage(),
+        invert_direction = self.invert_direction,
     }
     self[1] = FrameContainer:new{
         background = Blitbuffer.COLOR_WHITE,
         bordersize = 0,
         padding = padding,
+        -- What is around the bar belongs to it, so that a finger missing it by a
+        -- little does not press something else
+        padding_top = Screen:scaleBySize(14),
+        padding_bottom = Screen:scaleBySize(28),
         VerticalGroup:new{
             align = "center",
             self.label,
-            VerticalSpan:new{ width = Screen:scaleBySize(6) },
+            VerticalSpan:new{ width = Screen:scaleBySize(12) },
             self.bar,
         },
     }
     self.dimen = self[1]:getSize()
+    self.preview_action = function() self:preview() end
     self.redraw_action = function() self:redraw() end
     -- The whole screen: a drag may leave the bar
     local screen = Geom:new{ x = 0, y = 0, w = Screen:getWidth(), h = Screen:getHeight() }
@@ -85,12 +99,29 @@ function Scrubber:setPosition(x)
         self.redraw_scheduled = true
         UIManager:scheduleIn(self.redraw_delay, self.redraw_action)
     end
+    -- Show the page once the finger rests, rather than all those it goes over
+    UIManager:unschedule(self.preview_action)
+    UIManager:scheduleIn(0.4, self.preview_action)
+end
+
+-- The finger rests
+function Scrubber:preview()
+    self:goToPage()
+end
+
+function Scrubber:goToPage()
+    if self.page == self.ui:getCurrentPage() then return end
+    if not self.left_origin then -- (once for each drag)
+        self.left_origin = true
+        self.ui.link:addCurrentLocationToStack()
+    end
+    self.ui:handleEvent(Event:new("GotoPage", self.page))
 end
 
 function Scrubber:redraw()
     self.redraw_scheduled = false
     self.label:setText(self:getText())
-    self.bar:setPercentage(self.page / self.pages)
+    self.bar:setPercentage(self:getPercentage())
     UIManager:setDirty(self.show_parent, function() return "ui", self[1].dimen end)
 end
 
@@ -122,16 +153,16 @@ function Scrubber:finish()
     self.active = false
     self.moved = false
     UIManager:unschedule(self.redraw_action)
+    UIManager:unschedule(self.preview_action)
     self:redraw()
     if self.done_callback then self.done_callback() end
-    if self.page ~= self.ui:getCurrentPage() then
-        self.ui.link:addCurrentLocationToStack()
-        self.ui:handleEvent(Event:new("GotoPage", self.page))
-    end
+    self:goToPage()
+    self.left_origin = nil
 end
 
 function Scrubber:onCloseWidget()
     UIManager:unschedule(self.redraw_action)
+    UIManager:unschedule(self.preview_action)
 end
 
 return Scrubber

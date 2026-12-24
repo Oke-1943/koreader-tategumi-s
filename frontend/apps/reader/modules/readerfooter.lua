@@ -531,7 +531,7 @@ function ReaderFooter:init()
     self.additional_footer_content = {} -- array, where additional header content can be inserted.
 
     -- Remove items not supported by the current device
-    if not Device:hasFastWifiStatusQuery() then
+    if not Device:hasFastWifiStatusQuery() or Device:isAndroid() then
         MODE.wifi_status = nil
     end
     if not Device:hasFrontlight() then

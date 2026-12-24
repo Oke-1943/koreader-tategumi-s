@@ -454,6 +454,17 @@ function FileManager:init()
 end
 
 function FileChooser:onBack()
+    if Device:isAndroid() then
+        local function isAt(dir) -- (may be reached through a link)
+            return dir and ffiUtil.realpath(self.path) == ffiUtil.realpath(dir)
+        end
+        if not isAt(G_reader_settings:readSetting("home_dir")) and not isAt(Device.home_dir) and self.path ~= "/" then
+            self:onFolderUp()
+        else -- Nothing above
+            require("lite/leave")()
+        end
+        return true
+    end
     local back_to_exit = G_reader_settings:readSetting("back_to_exit", "prompt")
     local back_in_filemanager = G_reader_settings:readSetting("back_in_filemanager", "default")
     if back_in_filemanager == "default" then
@@ -1347,6 +1358,7 @@ function FileManager:showFiles(path, focused_file, selected_files)
     }
     UIManager:show(file_manager)
     require("lite/library").onFileManagerShown(file_manager)
+    require("lite/origin").onFileManagerShown(file_manager)
 end
 
 --- A shortcut to execute mv.

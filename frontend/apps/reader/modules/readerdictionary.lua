@@ -39,6 +39,8 @@ local android = Device:isAndroid() and require("android")
 -- so we only have to look for them on the first :init()
 local available_ifos = nil
 local lookup_history = nil
+-- The dictionaries that come with this fork (see tools/lite/dictionaries.py)
+local bundled_dir = lfs.currentdir() .. "/resources/dict"
 
 local function getIfosInDir(path)
     -- Get all the .ifo under directory path.
@@ -140,6 +142,9 @@ function ReaderDictionary:init()
         available_ifos = {}
         logger.dbg("Getting list of dictionaries")
         local ifo_files = getIfosInDir(self.data_dir)
+        for _, ifo in pairs(getIfosInDir(bundled_dir)) do
+            table.insert(ifo_files, ifo)
+        end
         local dict_ext = self.data_dir.."_ext"
         if lfs.attributes(dict_ext, "mode") == "directory" then
             local extifos = getIfosInDir(dict_ext)
@@ -1237,7 +1242,10 @@ function ReaderDictionary:rawSdcv(words, dict_names, fuzzy_search, lookup_progre
     -- but poor definitions as a fall back. If these were in data/dict,
     -- they would prevent fuzzy searches in other dictories with better
     -- definitions, and masks such results. This way, we can get both.
-    local dict_dirs = {self.data_dir}
+    local dict_dirs = {bundled_dir}
+    if util.isEmptyDir(self.data_dir) == false then -- (those of the user go first)
+        table.insert(dict_dirs, 1, self.data_dir)
+    end
     local dict_ext = self.data_dir.."_ext"
     if lfs.attributes(dict_ext, "mode") == "directory" then
         table.insert(dict_dirs, dict_ext)

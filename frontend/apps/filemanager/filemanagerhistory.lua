@@ -167,7 +167,7 @@ function FileManagerHistory:onSetDimensions(dimen)
 end
 
 function FileManagerHistory:onMenuSelect(item)
-    filemanagerutil.openFile(self.ui, item.file, self.close_callback)
+    filemanagerutil.openFile(self.ui, item.file, require("lite/origin").wrap(self, "history", "onShowHist"))
 end
 
 function FileManagerHistory:onMenuHold(item)

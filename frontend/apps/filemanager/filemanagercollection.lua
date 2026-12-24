@@ -211,7 +211,8 @@ function FileManagerCollection:onMenuSelect(item)
             filemanagerutil.showSearchResultsOpenFileDialog(self.ui, item.text, item.file,
                 search_str, found_pos, self.close_callback)
         else -- usual collection
-            filemanagerutil.openFile(self.ui, item.file, self.close_callback)
+            filemanagerutil.openFile(self.ui, item.file,
+                require("lite/origin").wrap(self, "collections", "onShowColl", self.path))
         end
     end
 end

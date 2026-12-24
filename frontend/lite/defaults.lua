@@ -63,12 +63,6 @@ function Defaults.applyForDevice(device)
     end
     if device:isAndroid() then
         require("lite/androidrotation").start()
-        -- The back key goes to the previous screen: book, its folder, parent folders
-        for key, value in pairs{ back_in_reader = "filebrowser", back_in_filemanager = "parent_folder" } do
-            if G_reader_settings:hasNot(key) then
-                G_reader_settings:saveSetting(key, value)
-            end
-        end
     end
     if G_reader_settings:hasNot("home_dir") and device.home_dir then
         -- Start where books usually are

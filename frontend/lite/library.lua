@@ -96,10 +96,20 @@ local function makeItems()
             text = name,
             mandatory = tostring(#group),
             group = group.key,
+            cover_file = group[1].file,
         })
     end
     Library.group = nil
     return items
+end
+
+-- Authors and series: list or covers
+function Library.isGroupList()
+    return Library.group == nil and getTab() ~= "title"
+end
+
+function Library.getGroupView()
+    return G_reader_settings:readSetting("lite_library_group_view") or "list"
 end
 
 function Library.close()
@@ -163,6 +173,7 @@ function Library.show(ui)
             book.mandatory = ""
         end
     end
+    local with_covers = ui.coverbrowser and (are_books or Library.getGroupView() == "covers")
     local list_id = getTab() .. "\n" .. (Library.group or "")
     local menu
     local bar = LibraryBar:new{
@@ -188,8 +199,9 @@ function Library.show(ui)
         single_line = true,
         items_font_size = 22,
         items_mandatory_font_size = 18,
-        item_table = are_books and {} or items,
-        page = are_books and 1 or Library.pages[list_id] or 1,
+        item_table = with_covers and {} or items,
+        onResume = Library.checkSoon,
+        onNotCharging = Library.checkSoon, -- (unplugged from the computer)
         onMenuSelect = function(_, item)
             Library.pages[list_id] = menu.page
             if item.group then
@@ -210,7 +222,7 @@ function Library.show(ui)
             if Library.group then
                 Library.group = nil
                 Library.show(ui)
-            else
+            elseif not require("lite/leave")() then
                 UIManager:show(ConfirmBox:new{
                     text = tr("Exit?", "終了しますか？"),
                     ok_text = tr("Exit", "終了"),
@@ -222,26 +234,63 @@ function Library.show(ui)
             end
             return true
         end,
+        onSwipe = function(this, arg, ges)
+            -- Down: only the way out where there is no back key
+            if ges.direction == "south" and not Library.group and Device:isAndroid() then return true end
+            return BookList.onSwipe(this, arg, ges)
+        end,
         onScreenResize = function()
             UIManager:nextTick(function()
                 if Library.menu == menu then Library.show(ui) end
             end)
         end,
     }
+    menu.lite_list_id = list_id
     bar.show_parent = menu
-    if are_books then
-        if ui.coverbrowser then ui.coverbrowser.setupBookMenu(menu) end
+    if with_covers then
+        ui.coverbrowser.setupBookMenu(menu)
         menu.item_table = items
         menu.page = Library.pages[list_id] or 1
         menu:updateItems(1)
+    elseif Library.pages[list_id] then
+        menu:onGotoPage(math.min(Library.pages[list_id], menu.page_num))
     end
     Library.menu = menu
     UIManager:show(menu)
     if previous then UIManager:close(previous) end
 end
 
--- Look for new books, then show the library
-function Library.refresh(ui)
+-- The folder on the screen, when the library is not used
+local function checkFolder()
+    local manager = require("apps/filemanager/filemanager").instance
+    if not manager or UIManager:getTopmostVisibleWidget() ~= manager then return end
+    for _, item in ipairs(manager.file_chooser.item_table) do
+        local old = item.is_file and item.attr
+        local new = old and lfs.attributes(item.path)
+        if old and (not new or new.modification ~= old.modification or new.size ~= old.size) then
+            manager:onRefresh()
+            return
+        end
+    end
+end
+
+local function check()
+    if not Library.isActive() then return checkFolder() end
+    local menu = Library.menu
+    if menu and UIManager:getTopmostVisibleWidget() == menu and BookData.hasChanged() then
+        Library.pages[menu.lite_list_id] = menu.page
+        Library.refresh(Library.ui)
+    end
+end
+
+-- Back in the app: Calibre may have sent books, or changed what it says about them
+function Library.checkSoon()
+    UIManager:unschedule(check)
+    UIManager:scheduleIn(1, check)
+end
+
+-- Look for new books, then show the library. all: read all of them again
+function Library.refresh(ui, all)
     local Trapper = require("ui/trapper")
     Trapper:wrap(function()
         local last = 0
@@ -252,58 +301,29 @@ function Library.refresh(ui)
                 last = now
                 return Trapper:info(tr("Reading books: ", "本を読み込み中：") .. ("%d / %d"):format(done, total), true)
             end
-        end)
+        end, all)
         Trapper:clear()
         Library.show(ui)
     end)
 end
 
-local function addFolder(ui, callback)
-    UIManager:show(require("ui/widget/pathchooser"):new{
-        select_file = false,
-        path = G_reader_settings:readSetting("home_dir") or Device.home_dir,
-        title = tr("Open the folder with your books", "本の入ったフォルダを開く"),
-        onConfirm = function(path)
-            local folders = BookData.getFolders()
-            for _, folder in ipairs(folders) do
-                if folder == path then return end
-            end
-            table.insert(folders, path)
-            BookData.setFolders(folders)
-            UIManager:nextTick(callback) -- once the dialogs are closed
-        end,
-    })
-end
-
-function Library.showFolders(ui)
-    local dialog
-    local buttons = {}
-    for i, folder in ipairs(BookData.getFolders()) do
-        table.insert(buttons, { {
-            text = "✕  " .. folder,
-            align = "left",
-            callback = function()
-                UIManager:close(dialog)
-                local folders = BookData.getFolders()
-                table.remove(folders, i)
-                BookData.setFolders(folders)
-                Library.refresh(ui)
-            end,
-        } })
-    end
-    table.insert(buttons, { {
-        text = tr("Add a folder", "フォルダを追加"),
-        callback = function()
-            UIManager:close(dialog)
-            addFolder(ui, function() Library.refresh(ui) end)
-        end,
-    } })
-    dialog = ButtonDialog:new{
-        title = tr("Folders of the library (tap to remove; no file is deleted)",
-            "ライブラリに入れるフォルダ（タップで外す。ファイルは消えない）"),
-        buttons = buttons,
+function Library.showFolders(ui, callback)
+    local message = require("ui/widget/infomessage"):new{
+        text = tr("Looking for folders with books…", "本のあるフォルダを探しています…"),
     }
-    UIManager:show(dialog)
+    UIManager:show(message)
+    UIManager:forceRePaint()
+    local picker = require("lite/folderpicker"):new{
+        is_book = BookData.isBook,
+        folders = BookData.getFolders(),
+        callback = function(folders)
+            BookData.setFolders(folders)
+            G_reader_settings:flush()
+            if callback then callback() else Library.refresh(ui) end
+        end,
+    }
+    UIManager:close(message)
+    UIManager:show(picker)
 end
 
 -- Chosen by the user
@@ -316,7 +336,7 @@ function Library.enter(ui)
     if BookData.getFolders()[1] then
         start()
     else
-        addFolder(ui, start)
+        Library.showFolders(ui, start)
     end
 end
 
@@ -324,9 +344,9 @@ end
 function Library.onFileManagerShown(ui)
     if not Library.isActive() or not BookData.getFolders()[1] then return end
     Library.menu = nil
-    if BookData.scanned then
+    if BookData.scanned and not BookData.hasChanged() then
         Library.show(ui)
-    else -- once for each start
+    else
         Library.refresh(ui)
     end
 end

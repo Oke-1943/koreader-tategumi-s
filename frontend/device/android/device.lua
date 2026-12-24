@@ -185,6 +185,8 @@ function Device:init()
                 end
                 -- to-do: keyboard connected, disconnected
             elseif ev.code == C.APP_CMD_RESUME then
+                local library = package.loaded["lite/library"]
+                if library then library.checkSoon() end
                 if not android.prop.brokenLifecycle then
                     UIManager:broadcastEvent(Event:new("Resume"))
                 end
@@ -200,10 +202,11 @@ function Device:init()
                     if new_file ~= nil and lfs.attributes(new_file, "mode") == "file" then
                         -- we cannot blit to a window here since we have no focus yet.
                         local InfoMessage = require("ui/widget/infomessage")
-                        local BD = require("ui/bidi")
                         UIManager:scheduleIn(0.1, function()
                             UIManager:show(InfoMessage:new{
-                                text = T(_("Opening file '%1'."), BD.filepath(new_file)),
+                                text = "Now loading…",
+                                alignment = "center",
+                                show_icon = false,
                                 timeout = 0.0,
                             })
                         end)
@@ -284,26 +287,11 @@ function Device:init()
     -- check if we use custom timeouts
     if android.needsWakelocks() then
         android.timeout.set(C.AKEEP_SCREEN_ON_ENABLED)
-    else
-        local timeout = G_reader_settings:readSetting("android_screen_timeout")
-        if timeout then
-            if timeout == C.AKEEP_SCREEN_ON_ENABLED
-                or timeout > C.AKEEP_SCREEN_ON_DISABLED
-                and android.settings.hasPermission("settings")
-            then
-                android.timeout.set(timeout)
-            end
-        end
-    end
+    end -- (otherwise, left to the system)
 
     -- check if we disable fullscreen support
     if G_reader_settings:isTrue("disable_android_fullscreen") then
         self:toggleFullscreen()
-    end
-
-    -- check if we allow haptic feedback in spite of system settings
-    if G_reader_settings:isTrue("haptic_feedback_override") then
-        android.setHapticOverride(true)
     end
 
     -- check if we ignore volume keys and then they're forwarded to system services.

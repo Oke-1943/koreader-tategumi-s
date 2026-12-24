@@ -16,7 +16,7 @@ local NetworkListener = EventListener:extend{
     _activity_check_delay_seconds = nil,
 }
 
-if not Device:hasWifiToggle() then
+if not Device:hasWifiToggle() or Device:isAndroid() then
     return NetworkListener
 end
 

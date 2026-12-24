@@ -341,6 +341,7 @@ function ReaderUI:init()
             -- loaded (but not rendered yet)
             self:handleEvent(Event:new("PreRenderDocument", self.doc_settings))
 
+            require("lite/quicklayout").prepare(self)
             start_time = time.now()
             self.document:render()
             logger.info(string.format("  rendering took %.3f seconds", time.to_s(time.since(start_time))))
@@ -536,6 +537,7 @@ function ReaderUI:init()
         v()
     end
     self.postReaderReadyCallback = nil
+    require("lite/quicklayout").finish(self)
     self.reloading = nil
     if self.after_open_callback then
         self:after_open_callback()
@@ -725,7 +727,9 @@ end
 
 function ReaderUI:showReaderCoroutine(file, provider, seamless)
     UIManager:show(InfoMessage:new{
-        text = T(_("Opening file '%1'."), BD.filepath(filemanagerutil.abbreviate(file))),
+        text = "Now loading…",
+        alignment = "center",
+        show_icon = false,
         timeout = 0.0,
         invisible = seamless,
     })

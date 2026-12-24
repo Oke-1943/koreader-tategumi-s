@@ -2,6 +2,7 @@
 
 local Device = require("device")
 local Event = require("ui/event")
+local Caption = require("lite/caption")
 local Library = require("lite/library")
 local Panel = require("lite/panel")
 local UIManager = require("ui/uimanager")
@@ -30,7 +31,35 @@ function HomePanel.show(ui)
                 tap = function() Library.showFolders(ui) end,
             })
         end
-        if ui.coverbrowser and (in_library or ui.file_chooser.display_mode_type == "mosaic") then
+        local in_groups = in_library and Library.isGroupList()
+        if ui.coverbrowser and in_groups then
+            table.insert(rows, {
+                choice = tr("This list", "一覧の表示"),
+                options = { { tr("Covers", "表紙"), "covers" }, { tr("List", "リスト"), "list" } },
+                get = Library.getGroupView,
+                set = function(value)
+                    G_reader_settings:saveSetting("lite_library_group_view", value)
+                    Library.show(ui)
+                    UIManager:close(panel)
+                    panel.closed = false
+                    UIManager:show(panel)
+                end,
+            })
+        end
+        if ui.coverbrowser and (in_library and not (in_groups and Library.getGroupView() == "list")
+                or not in_library and ui.file_chooser.display_mode_type == "mosaic") then
+            -- Lay out the covers again, below this panel
+            local function redraw()
+                if in_library then
+                    Library.show(ui)
+                    -- Keep the panel above
+                    UIManager:close(panel)
+                    panel.closed = false
+                    UIManager:show(panel)
+                else
+                    ui.file_chooser:updateItems()
+                end
+            end
             local columns = ui.file_chooser.nb_cols_portrait
             local function change(by)
                 local value = columns + by
@@ -40,15 +69,7 @@ function HomePanel.show(ui)
                     ui.file_chooser.nb_rows_portrait = nil
                     ui.file_chooser.nb_cols_landscape = nil
                     ui.file_chooser.nb_rows_landscape = nil
-                    if in_library then
-                        Library.show(ui)
-                        -- Keep the panel above
-                        UIManager:close(panel)
-                        panel.closed = false
-                        UIManager:show(panel)
-                    else
-                        ui.file_chooser:updateItems()
-                    end
+                    redraw()
                 end or nil
             end
             table.insert(rows, {
@@ -57,6 +78,15 @@ function HomePanel.show(ui)
                 dec = change(1),
                 inc = change(-1),
             })
+            if not in_groups then table.insert(rows, {
+                choice = tr("Titles", "題名"),
+                options = { { tr("Show", "表示"), true }, { tr("Hide", "非表示"), false } },
+                get = Caption.isEnabled,
+                set = function(value)
+                    Caption.setEnabled(value)
+                    redraw()
+                end,
+            }) end
         end
         if ui.coverbrowser and not in_library then
             table.insert(rows, {
@@ -111,7 +141,7 @@ function HomePanel.show(ui)
             { tr("Favorites", "お気に入り"), function() ui:handleEvent(Event:new("ShowColl")) end },
             { tr("Find a book", "本を探す"), function() ui:handleEvent(Event:new("ShowFileSearch")) end },
             Library.isActive()
-                and { tr("Rescan", "本を更新"), function() Library.refresh(ui) end }
+                and { tr("Rescan", "本を更新"), function() Library.refresh(ui, true) end }
                 or { tr("Files", "ファイル"), function() ui:onShowPlusMenu() end },
             { tr("Commands", "コマンド"), function() require("lite/commands").show(ui) end },
             { tr("Exit", "終了"), function() ui.menu:exitOrRestart() end },

@@ -4,10 +4,13 @@ They apply to all books.
 ]]
 
 local Ruby = {
-    sizes = { 15, 20, 25, 30, 36, 42, 50, 58, 66, 80, 100, 130 },      -- % of the base text (42: html5.css)
-    spacings = { 0, 5, 10, 20, 30, 40, 50, 60 },         -- letter-spacing, % of the ruby size
-    gaps = { 50, 75, 100, 130, 160, 200, 240, 280, 320, 360, 400, 450, 500 }, -- line-height, % (160: html5.css)
-    defaults = { show = true, size = 42, spacing = 0, gap = 160 },
+    defaults = { show = true, size = 42, spacing = 0, gap = 160 }, -- (as in html5.css)
+    -- In %. size: of the text; spacing: of the ruby; gap: line-height of the ruby
+    ranges = {
+        size = { min = 5, max = 300, step = 2 },
+        spacing = { min = -50, max = 300, step = 5 },
+        gap = { min = 0, max = 1000, step = 10 },
+    },
 }
 
 function Ruby.get(key)
@@ -22,34 +25,26 @@ function Ruby.set(key, value)
     G_reader_settings:readSetting("lite_ruby", {})[key] = value
 end
 
--- Next value of a list in the given direction (+1/-1), or nil when at its end
-function Ruby.neighbour(list, value, direction)
-    local index = 1
-    for i, v in ipairs(list) do
-        if v <= value then index = i end
-    end
-    return list[index + direction]
-end
-
-function Ruby.getCss()
+-- The height of a line with ruby is the one of the ruby plus the one of the text, and
+-- the characters are centered in each of these. crengine also applies the line spacing
+-- setting to them when it is under 100%: both get lower than their characters, which
+-- then overlap. So undo that here, to have the space between lines reduced and not the
+-- one between the text and its ruby.
+function Ruby.getCss(line_spacing)
     if not Ruby.get("show") then
         return "rt, rtc, rp, rubyBox[T=rt], rubyBox[T=rtc] { display: none !important; }"
     end
-    local rules = {}
-    local size, spacing, gap = Ruby.get("size"), Ruby.get("spacing"), Ruby.get("gap")
-    if size ~= Ruby.defaults.size then
-        table.insert(rules, ("font-size: %d%% !important;"):format(size))
-    end
+    local scale = 100 / math.min(line_spacing or 100, 100)
+    local spacing = Ruby.get("spacing")
+    local rules = ("font-size: %d%% !important; line-height: %.3f !important;"):format(
+        Ruby.get("size"), Ruby.get("gap") / 100 * scale)
     if spacing ~= Ruby.defaults.spacing then
-        table.insert(rules, ("letter-spacing: %.2fem !important;"):format(spacing / 100))
+        rules = rules .. (" letter-spacing: %.2fem !important;"):format(spacing / 100)
     end
-    if gap ~= Ruby.defaults.gap then
-        table.insert(rules, ("line-height: %.1f !important;"):format(gap / 100))
-    end
-    if #rules == 0 then return "" end
-    return "rt, rubyBox[T=rt] { " .. table.concat(rules, " ") .. " }\n"
+    return "rt, rubyBox[T=rt] { " .. rules .. " }\n"
         -- Some publishers style a <span> inside <rt>
-        .. "rt span { font-size: 100% !important; letter-spacing: inherit !important; line-height: inherit !important; }"
+        .. "rt span { font-size: 100% !important; letter-spacing: inherit !important; line-height: inherit !important; }\n"
+        .. ("rb, rubyBox[T=rb] { line-height: %.3f !important; }"):format(scale)
 end
 
 return Ruby

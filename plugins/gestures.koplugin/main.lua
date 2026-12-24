@@ -239,6 +239,9 @@ function Gestures:loadSettings()
             Migration.migrateGestures(self)
             self.updated = true
         end
+        for _, data in ipairs{ Gestures.default_settings.data, Gestures.settings.data } do
+            require("lite/systemitems").removeActions(data.gesture_fm or {}, data.gesture_reader or {})
+        end
         Gestures.rtl_applied = {}
     end
 

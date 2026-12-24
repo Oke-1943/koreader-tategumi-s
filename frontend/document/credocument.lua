@@ -121,6 +121,7 @@ function CreDocument:engineInit()
         local fonts = FontList:getFontList()
         for k, v in ipairs(fonts) do
             if not v:find("/urw/") and not v:find("/nerdfonts/symbols.ttf") then
+                require("lite/inputpump").pump()
                 local ok, err = pcall(cre.registerFont, v)
                 if not ok then
                     logger.err("failed to register crengine font:", err)
@@ -319,6 +320,10 @@ function CreDocument:render()
     --     self:setVisiblePageCount(1)
     -- end
     logger.dbg("CreDocument: rendering document...")
+    self:setLayoutHinting(true)
+    self._document:renderDocument()
+    self:setLayoutHinting(false)
+    -- Nothing left to do for the engine, but it would otherwise go back to the first page later
     self._document:renderDocument()
     self.info.doc_height = self._document:getFullHeight()
     self.been_rendered = true
@@ -1327,7 +1332,16 @@ end
 
 function CreDocument:setFontHinting(mode)
     logger.dbg("CreDocument: set font hinting mode", mode)
+    self.lite_hinting = mode
     self._document:setIntProperty("font.hinting.mode", mode)
+end
+
+-- Hinting has no effect on the layout (see calcHash(font_ref_t) in crengine), but about
+-- doubles the time it takes for vertical text: do without it until the text is drawn
+function CreDocument:setLayoutHinting(is_layout)
+    if self.lite_hinting and self.lite_hinting ~= 0 then
+        self._document:setIntProperty("font.hinting.mode", is_layout and 0 or self.lite_hinting)
+    end
 end
 
 function CreDocument:setFontKerning(mode)
@@ -1366,6 +1380,7 @@ function CreDocument:setStyleSheet(new_css_file, appended_css_content )
     logger.dbg("CreDocument: set style sheet:",
         new_css_file and new_css_file or "no file",
         appended_css_content and "and appended content ("..#appended_css_content.." bytes)" or "(no appended content)")
+    self.lite_css = tostring(new_css_file) .. "\n" .. (appended_css_content or "")
     self._document:setStyleSheet(new_css_file, appended_css_content)
 end
 

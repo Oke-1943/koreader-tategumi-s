@@ -414,11 +414,6 @@ function ReaderMenu:onShowMenu(tab_index, do_not_show)
             tab_item_table = self.tab_item_table,
             show_parent = menu_container,
             not_shown = do_not_show,
-            header = not do_not_show and require("lite/scrubber"):new{
-                ui = self.ui,
-                width = Screen:getWidth(),
-                show_parent = menu_container,
-            } or nil,
         }
     else
         local Menu = require("ui/widget/menu")

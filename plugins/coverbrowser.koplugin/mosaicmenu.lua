@@ -1,6 +1,7 @@
 local BD = require("ui/bidi")
 local Blitbuffer = require("ffi/blitbuffer")
 local BottomContainer = require("ui/widget/container/bottomcontainer")
+local Caption = require("lite/caption")
 local CenterContainer = require("ui/widget/container/centercontainer")
 local Device = require("device")
 local Font = require("ui/font")
@@ -306,6 +307,14 @@ function MosaicMenuItem:init()
     -- store it as attribute so we can use it elsewhere
     self.filepath = self.entry.file or self.entry.path
 
+    -- Folders and other groups of books show the cover of one of them
+    self.is_directory = not (self.entry.is_file or self.entry.file)
+    if self.is_directory and self.do_cover_image then
+        self.cover_file = self.entry.cover_file or self.entry.path and not self.entry.is_go_up
+            and require("lite/foldercover").get(self.entry.path) or nil
+        self.filepath = self.cover_file or self.filepath
+    end
+
     -- As done in MenuItem
     -- Squared letter for keyboard navigation
     if self.shortcut then
@@ -398,8 +407,50 @@ function MosaicMenuItem:update()
         self.menu.cover_specs = false
     end
 
-    self.is_directory = not (self.entry.is_file or self.entry.file)
-    if self.is_directory then
+    local group_cover
+    if self.cover_file then
+        local stack = 2 * Screen:scaleBySize(3) -- room for the edges of the other books
+        local specs = { max_cover_w = max_img_w - 2*stack, max_cover_h = max_img_h - 2*stack }
+        local bookinfo = BookInfoManager:getBookInfo(self.cover_file, true)
+        local has_cover = bookinfo and bookinfo.cover_fetched and bookinfo.has_cover and not bookinfo.ignore_cover
+        if bookinfo and (not bookinfo.cover_fetched or has_cover and not self.menu.no_refresh_covers
+                and BookInfoManager.isCachedCoverInvalid(bookinfo, specs)) then
+            if bookinfo.cover_bb then bookinfo.cover_bb:free() end
+            bookinfo, has_cover = nil, nil
+        end
+        if bookinfo then
+            self.bookinfo_found = true
+        else
+            if self.init_done then return end
+            self.cover_specs = cover_specs
+        end
+        if has_cover then
+            local _, _, scale_factor = BookInfoManager.getCachedCoverSize(bookinfo.cover_w, bookinfo.cover_h,
+                specs.max_cover_w, specs.max_cover_h)
+            local image = ImageWidget:new{ image = bookinfo.cover_bb, scale_factor = scale_factor }
+            image:_render()
+            local image_size = image:getSize()
+            group_cover = CenterContainer:new{
+                dimen = dimen,
+                FrameContainer:new{
+                    width = image_size.w + 2*border_size,
+                    height = image_size.h + 2*border_size,
+                    margin = 0,
+                    padding = 0,
+                    bordersize = border_size,
+                    image,
+                }
+            }
+            self.menu._has_cover_images = true
+            self._has_cover_image = true
+        elseif bookinfo and bookinfo.cover_bb then
+            bookinfo.cover_bb:free()
+        end
+        self.has_group_cover = group_cover ~= nil
+    end
+    if group_cover then
+        widget = group_cover
+    elseif self.is_directory then
         -- Directory : rounded corners
         local margin = Screen:scaleBySize(5) -- make directories less wide
         local padding = Screen:scaleBySize(5)
@@ -499,6 +550,7 @@ function MosaicMenuItem:update()
 
             local cover_bb_used = false
             self.bookinfo_found = true
+            self.title = not bookinfo.ignore_meta and bookinfo.title or nil
             -- For wikipedia saved as epub, we made a cover from the 1st pic of the page,
             -- which may not say much about the book. So, here, pretend we don't have
             -- a cover
@@ -622,6 +674,21 @@ function MosaicMenuItem:update()
         previous_widget:free()
     end
     self._underline_container[1] = widget
+
+    if self.caption and self.caption:setText(self:getCaptionText()) and self.caption.dimen.x > 0 then
+        self.refresh_dimen = self[1].dimen:combine(self.caption.dimen)
+    end
+end
+
+function MosaicMenuItem:getCaptionText()
+    if self.is_directory then
+        if self.entry.is_go_up then return "" end
+        local count = self.entry.group and self.entry.mandatory
+        local name = self.text:gsub("/$", "")
+        return count and ("%s (%s)"):format(name, count) or name
+    end
+    return self.entry.title or self.title
+        or (self.text:gsub("%.%w+$", ""))
 end
 
 function MosaicMenuItem:paintTo(bb, x, y)
@@ -652,6 +719,20 @@ function MosaicMenuItem:paintTo(bb, x, y)
 
     -- other paintings are anchored to the sub-widget (cover image)
     local target =  self[1][1][1]
+
+    if self.has_group_cover then
+        -- Edges of the books behind
+        local step, line = Screen:scaleBySize(3), Size.border.thin
+        local box = target.dimen
+        for i = 1, 2 do
+            local shift = i * step
+            bb:paintRect(box.x + box.w + shift - line, box.y + shift, line, box.h, Blitbuffer.COLOR_BLACK)
+            bb:paintRect(box.x + shift, box.y + box.h + shift - line, box.w, line, Blitbuffer.COLOR_BLACK)
+            bb:paintRect(box.x + box.w + shift - step, box.y + shift, step, line, Blitbuffer.COLOR_BLACK)
+            bb:paintRect(box.x + shift, box.y + box.h + shift - step, line, step, Blitbuffer.COLOR_BLACK)
+        end
+        return
+    end
 
     if self.menu.name ~= "collections" -- do not show collection mark in collections
             and ReadCollection:isFileInCollections(self.filepath) then
@@ -788,11 +869,6 @@ function MosaicMenu:_recalculateDimen()
         self.nb_cols = self.nb_cols_landscape
         self.nb_rows = self.nb_rows_landscape
     end
-    self.perpage = self.nb_rows * self.nb_cols
-    self.page_num = math.ceil(#self.item_table / self.perpage)
-    -- fix current page if out of range
-    if self.page_num > 0 and self.page > self.page_num then self.page = self.page_num end
-
     -- Find out available height from other UI elements made in Menu
     self.others_height = 0
     if self.title_bar then -- init() has been done
@@ -809,8 +885,28 @@ function MosaicMenu:_recalculateDimen()
 
     -- Set our items target size
     self.item_margin = Screen:scaleBySize(10)
-    self.item_height = math.floor((self.inner_dimen.h - self.others_height - (1+self.nb_rows)*self.item_margin) / self.nb_rows)
     self.item_width = math.floor((self.inner_dimen.w - (1+self.nb_cols)*self.item_margin) / self.nb_cols)
+    local has_groups = false -- their names are always needed
+    for _, entry in ipairs(self.item_table) do
+        if not (entry.is_file or entry.file or entry.is_go_up) then
+            has_groups = true
+            break
+        end
+    end
+    self.caption_height = Caption.getHeight(has_groups)
+    local available_height = self.inner_dimen.h - self.others_height - self.item_margin
+    if self.caption_height > 0 then
+        -- Fewer rows rather than small covers
+        local wanted = self.item_width * 1.35 + self.caption_height + self.item_margin
+        self.nb_rows = math.min(self.nb_rows, math.max(1, math.floor(available_height / wanted + 0.5)))
+    end
+    self.item_height = math.floor(available_height / self.nb_rows) - self.item_margin - self.caption_height
+
+    self.perpage = self.nb_rows * self.nb_cols
+    self.page_num = math.ceil(#self.item_table / self.perpage)
+    -- fix current page if out of range
+    if self.page_num > 0 and self.page > self.page_num then self.page = self.page_num end
+
     self.item_dimen = Geom:new{
         x = 0, y = 0,
         w = self.item_width,
@@ -873,7 +969,7 @@ end
 
 function MosaicMenu:_updateItemsBuildUI()
     -- Build our grid
-    local cur_row = nil
+    local cur_row, caption_row
     local idx_offset = (self.page - 1) * self.perpage
     local line_layout = {}
     local select_number
@@ -909,6 +1005,17 @@ function MosaicMenu:_updateItemsBuildUI()
                 cur_row
             })
             table.insert(cur_row, HorizontalSpan:new({ width = self.item_margin }))
+            if self.caption_height > 0 then
+                caption_row = HorizontalGroup:new{ HorizontalSpan:new{ width = self.item_margin } }
+                table.insert(self.item_group, VerticalSpan:new{ width = Screen:scaleBySize(6) })
+                table.insert(self.item_group, container:new{
+                    dimen = Geom:new{
+                        w = self.inner_dimen.w,
+                        h = self.caption_height - Screen:scaleBySize(6),
+                    },
+                    caption_row
+                })
+            end
         end
 
         local item_tmp = MosaicMenuItem:new{
@@ -928,10 +1035,23 @@ function MosaicMenu:_updateItemsBuildUI()
         table.insert(cur_row, item_tmp)
         table.insert(cur_row, HorizontalSpan:new({ width = self.item_margin }))
 
+        if self.caption_height > 0 then
+            item_tmp.caption = Caption:new{
+                width = self.item_width,
+                height = self.caption_height - Screen:scaleBySize(6),
+                entry = entry,
+                menu = self,
+                text = item_tmp:getCaptionText(),
+            }
+            table.insert(caption_row, item_tmp.caption)
+            table.insert(caption_row, HorizontalSpan:new{ width = self.item_margin })
+        end
+
         -- this is for focus manager
         table.insert(line_layout, item_tmp)
 
-        if not item_tmp.bookinfo_found and not item_tmp.is_directory and not item_tmp.file_deleted then
+        if not item_tmp.bookinfo_found and (item_tmp.cover_file or not item_tmp.is_directory)
+                and not item_tmp.file_deleted then
             -- Register this item for update
             table.insert(self.items_to_update, item_tmp)
         end

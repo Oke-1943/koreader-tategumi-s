@@ -204,7 +204,9 @@ function PluginLoader:_discover()
             local plugin_root = lookup_path.."/"..entry
             local mode = lfs.attributes(plugin_root, "mode")
             -- A valid KOReader plugin directory ends with .koplugin
-            if mode == "directory" and entry:sub(-9) == ".koplugin" then
+            if mode == "directory" and entry:sub(-9) == ".koplugin"
+                    and not (lookup_path == DEFAULT_PLUGIN_PATH
+                        and require("lite/systemitems").isPluginHidden(entry:sub(1, -10))) then
                 local mainfile = plugin_root.."/main.lua"
                 local metafile = plugin_root.."/_meta.lua"
                 local plugin_name = entry:sub(1, -10)

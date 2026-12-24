@@ -33,7 +33,7 @@ end
 function ReaderLite:getCss()
     if self.is_image_book then return ImageBook.css end
     -- epub.css indents paragraphs: leave that to the book, whose own styles come after
-    local css = "p { text-indent: 0; }\n" .. Ruby.getCss()
+    local css = "p { text-indent: 0; }\n" .. Ruby.getCss(self.document.configurable.line_spacing)
     if self.horizontal then
         css = css .. "\n" .. HORIZONTAL_CSS
     end
@@ -100,6 +100,7 @@ end
 function ReaderLite:onCloseDocument()
     FullImage.free()
     self.at_end = self:isAtEnd()
+    require("lite/quicklayout").onClose(self.ui)
 end
 
 -- (Registered after ReaderAutoDirection)
@@ -188,6 +189,13 @@ function ReaderLite:showFontList()
         close_callback = function() UIManager:close(list) end,
     }
     UIManager:show(list)
+end
+
+-- Back to the list it was opened from
+function ReaderLite:closeBook()
+    local file = self.document.file
+    self.ui:onClose()
+    self.ui:showFileManager(file)
 end
 
 -- "auto", "vertical" or "horizontal"

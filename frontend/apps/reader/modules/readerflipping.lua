@@ -102,7 +102,7 @@ function ReaderFlipping:paintTo(bb, x, y)
         widget = self.select_mode_widget
     elseif self.ui.highlight.long_hold_reached then
         widget = self.long_hold_widget
-    elseif self.ui.rolling and self.ui.rolling.rendering_state then
+    elseif self.ui.rolling and self.ui.rolling.rendering_state and not self.ui.rolling.quick_layout then
         -- epub rerendering
         widget = self:getRollingRenderingStateIconWidget()
     end

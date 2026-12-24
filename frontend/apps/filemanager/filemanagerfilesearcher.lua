@@ -397,7 +397,8 @@ function FileSearcher:onMenuSelect(item)
                 filemanagerutil.showSearchResultsOpenFileDialog(self.ui, item.text, item.path,
                     FileSearcher.search_string, item.found_pos, self.close_callback)
             elseif DocumentRegistry:hasProvider(item.path, nil, true) then
-                filemanagerutil.openFile(self.ui, item.path, self.close_callback)
+                filemanagerutil.openFile(self.ui, item.path,
+                    require("lite/origin").wrap(self, "filesearcher", "onShowSearchResults"))
             end
         else
             self._manager.update_files = nil

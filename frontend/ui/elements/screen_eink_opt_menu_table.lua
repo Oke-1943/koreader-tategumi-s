@@ -67,6 +67,10 @@ local eink_settings_table = {
     },
 }
 
+if Device:isAndroid() then
+    table.remove(eink_settings_table.sub_item_table) -- the sleep screen is the one of the system
+end
+
 if Device:hasEinkScreen() then
     table.insert(eink_settings_table.sub_item_table, 1, dofile("frontend/ui/elements/refresh_menu_table.lua"))
     if (Screen.wf_level_max or 0) > 0 then

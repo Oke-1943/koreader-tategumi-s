@@ -4,6 +4,7 @@ local bit = require("bit")
 
 local Device = require("device")
 local Event = require("ui/event")
+local NumberPanel = require("lite/numberpanel")
 local Panel = require("lite/panel")
 local Ruby = require("lite/ruby")
 local Screen = Device.screen
@@ -19,60 +20,53 @@ local function clamp(value, min, max)
     return math.max(min, math.min(value, max))
 end
 
-local nearest = Ruby.neighbour
-
 -- Rows for EPUB & co, laid out by crengine
 local function textRows(ui, get_panel)
     local conf = ui.document.configurable
     local rows = {}
 
+    local function back() ReaderPanel.showSettings(ui) end
+    local function number(row)
+        row.get_panel, row.back = get_panel, back
+        table.insert(rows, NumberPanel.row(row))
+    end
+
     -- A document setting, also becoming the default of books not opened yet
-    local function stepper(label, name, delta, min, max, format, event, make_arg)
-        local function change(by)
-            return function()
-                conf[name] = clamp(conf[name] + by, min, max)
-                get_panel():defer(name, function()
-                    G_reader_settings:saveSetting("copt_" .. name, conf[name])
-                    ui:handleEvent(Event:new(event, make_arg and make_arg(conf[name]) or conf[name]))
+    local function setting(label, name, min, max, step, default, format, event)
+        number{
+            label = label, min = min, max = max, step = step, default = default, format = format,
+            get = function() return conf[name] end,
+            set = function(value, panel)
+                conf[name] = value
+                panel:defer(name, function()
+                    G_reader_settings:saveSetting("copt_" .. name, value)
+                    ui:handleEvent(Event:new(event, value))
                 end)
-            end
-        end
-        return {
-            step = label,
-            get = function() return format:format(conf[name]) end,
-            dec = conf[name] > min and change(-delta) or nil,
-            inc = conf[name] < max and change(delta) or nil,
+            end,
         }
     end
-    table.insert(rows, stepper(tr("Font size", "文字の大きさ"), "font_size", 1, 6, 120, "%g", "SetFontSize"))
+    setting(tr("Font size", "文字の大きさ"), "font_size", 6, 120, 1, 22, "%g", "SetFontSize")
     -- 0 is the regular weight (400), and each unit is 100
-    table.insert(rows, stepper(tr("Font weight", "文字の太さ"), "font_base_weight", 0.5, -3, 5.5, "%g", "SetFontBaseWeight"))
-    table.insert(rows, stepper(tr("Line spacing", "行間"), "line_spacing", 5, 30, 400, "%d%%", "SetLineSpace"))
+    setting(tr("Font weight", "文字の太さ"), "font_base_weight", -3, 5.5, 0.5, 0, "%g", "SetFontBaseWeight")
+    setting(tr("Line spacing", "行間"), "line_spacing", 30, 400, 5, 100, "%d%%", "SetLineSpace")
 
     -- The four margins together
-    local margin = conf.h_page_margins[1]
-    local margins = { 0, 5, 10, 15, 20, 30, 40, 50, 60, 80, 100, 120, 140, 160, 180, 200 }
-    local function changeMargins(direction)
-        local value = nearest(margins, margin, direction)
-        return value and function()
+    number{
+        label = tr("Margins", "余白"), min = 0, max = 200, step = 5, default = 10, format = "%d",
+        get = function() return conf.h_page_margins[1] end,
+        set = function(value, panel)
             conf.h_page_margins = { value, value }
             conf.t_page_margin = value
             conf.b_page_margin = value
-            get_panel():defer("margins", function()
+            panel:defer("margins", function()
                 for _, name in ipairs({ "h_page_margins", "t_page_margin", "b_page_margin" }) do
                     G_reader_settings:saveSetting("copt_" .. name, conf[name])
                 end
                 ui.typeset.unscaled_margins = { value, value, value, value }
                 ui:handleEvent(Event:new("SetPageMargins", ui.typeset.unscaled_margins))
             end)
-        end
-    end
-    table.insert(rows, {
-        step = tr("Margins", "余白"),
-        get = function() return tostring(margin) end,
-        dec = changeMargins(-1),
-        inc = changeMargins(1),
-    })
+        end,
+    }
 
     local is_cjk = ui.lite:mayBeCJK()
     if is_cjk then table.insert(rows, {
@@ -97,8 +91,8 @@ local function textRows(ui, get_panel)
     if not is_cjk then return rows end
 
     -- Ruby
-    local function applyRuby()
-        get_panel():defer("ruby", function()
+    local function applyRuby(panel)
+        panel:defer("ruby", function()
             ui:handleEvent(Event:new("ApplyStyleSheet"))
             -- The text does not move when ruby goes away: without a full refresh,
             -- e-ink screens may keep traces of it
@@ -112,31 +106,31 @@ local function textRows(ui, get_panel)
         get = function() return show_ruby end,
         set = function(value)
             Ruby.set("show", value)
-            applyRuby()
+            G_reader_settings:flush()
+            applyRuby(get_panel())
         end,
     })
-    local function rubyRow(label, key, list, get_text)
-        local value = Ruby.get(key)
-        local function change(direction)
-            local new_value = show_ruby and nearest(list, value, direction)
-            return new_value and function()
-                Ruby.set(key, new_value)
-                applyRuby()
-            end or nil
+    for _, item in ipairs{
+        { tr("Ruby size", "ルビの大きさ"), "size" },
+        { tr("Ruby letter spacing", "ルビの字間"), "spacing" },
+        { tr("Ruby distance", "ルビと本文の間"), "gap" },
+    } do
+        local label, key = item[1], item[2]
+        local range = Ruby.ranges[key]
+        if show_ruby then
+            number{
+                label = label, min = range.min, max = range.max, step = range.step,
+                default = Ruby.defaults[key], format = "%d%%",
+                get = function() return Ruby.get(key) end,
+                set = function(value, panel)
+                    Ruby.set(key, value)
+                    applyRuby(panel)
+                end,
+            }
+        else
+            table.insert(rows, { step = label, get = function() return "—" end })
         end
-        return {
-            step = label,
-            get = function() return show_ruby and get_text(value) or "—" end,
-            dec = change(-1),
-            inc = change(1),
-        }
     end
-    table.insert(rows, rubyRow(tr("Ruby size", "ルビの大きさ"), "size", Ruby.sizes,
-        function(v) return v .. "%" end))
-    table.insert(rows, rubyRow(tr("Ruby letter spacing", "ルビの字間"), "spacing", Ruby.spacings,
-        function(v) return v .. "%" end))
-    table.insert(rows, rubyRow(tr("Ruby distance", "ルビと本文の間"), "gap", Ruby.gaps,
-        function(v) return v .. "%" end))
 
     return rows
 end
@@ -218,23 +212,19 @@ local function pageRows(ui, get_panel)
             end
         end
     end
-    local contrasts = { 0.4, 0.6, 0.8, 1, 1.3, 1.6, 2, 3, 4, 6, 8, 10, 12 }
-    local function changeContrast(direction)
-        local value = nearest(contrasts, conf.contrast, direction)
-        return value and function()
+    table.insert(rows, NumberPanel.row{
+        label = tr("Contrast", "濃さ"), min = 0.4, max = 12, step = 0.2, default = 1, format = "%.1f",
+        get_panel = get_panel,
+        back = function() ReaderPanel.showSettings(ui) end,
+        get = function() return conf.contrast end,
+        set = function(value, panel)
             conf.contrast = value
-            get_panel():defer("contrast", function()
+            panel:defer("contrast", function()
                 G_reader_settings:saveSetting("kopt_contrast", value)
                 ui:handleEvent(Event:new("GammaUpdate", value, true))
                 ui:handleEvent(Event:new("RedrawCurrentPage"))
             end)
-        end
-    end
-    table.insert(rows, {
-        step = tr("Contrast", "濃さ"),
-        get = function() return ("%.1f"):format(conf.contrast) end,
-        dec = changeContrast(-1),
-        inc = changeContrast(1),
+        end,
     })
     return rows
 end
@@ -264,51 +254,40 @@ end
 
 function ReaderPanel.show(ui)
     local panel
-    local function get_panel() return panel end
     ui.keyselection:stopHighlightIndicator(true)
     ui.toc:fillToc()
     local has_toc = #ui.toc.toc > 0
 
     local function rows_func()
         local page, pages = ui:getCurrentPage(), ui.document:getPageCount()
-        local rows = {
-            {
-                step = tr("Position", "読書位置"),
-                dec_text = has_toc and tr("◂ ch.", "前の章") or "−10",
-                inc_text = has_toc and tr("ch. ▸", "次の章") or "+10",
-                get = function() return ("%d%%"):format(page * 100 / pages) end,
-                dec = function() ui:handleEvent(has_toc and Event:new("GotoPrevChapter") or Event:new("GotoPage", math.max(page - 10, 1))) end,
-                inc = function() ui:handleEvent(has_toc and Event:new("GotoNextChapter") or Event:new("GotoPage", math.min(page + 10, pages))) end,
-                tap = function() ui:handleEvent(Event:new("ShowSkimtoDialog")) end,
-            },
+        local function go(by)
+            return function() ui:handleEvent(Event:new("GotoPage", clamp(page + by, 1, pages))) end
+        end
+        local position = {
+            step = "", -- all the width for the buttons
+            dec_text = "−10",
+            inc_text = "+10",
+            get = function() return ("%d%%"):format(page * 100 / pages) end,
+            dec = page > 1 and go(-10) or nil,
+            inc = page < pages and go(10) or nil,
+            tap = function() ui:handleEvent(Event:new("ShowSkimtoDialog")) end,
         }
-        for _, row in ipairs((ui.rolling and not ui.lite.is_image_book
-                and textRows or pageRows)(ui, get_panel)) do
-            table.insert(rows, row)
+        if has_toc then
+            position.first = { tr("◂ ch.", "前の章"), function() ui:handleEvent(Event:new("GotoPrevChapter")) end }
+            position.last = { tr("ch. ▸", "次の章"), function() ui:handleEvent(Event:new("GotoNextChapter")) end }
         end
-        for _, row in ipairs(common.orientationRows(get_panel)) do
-            table.insert(rows, row)
-        end
-        table.insert(rows, statusBarRow(ui))
-        for _, row in ipairs(common.lightRows(ui)) do
-            table.insert(rows, row)
-        end
-        return rows
+        return { position }
     end
 
     local has_bookmark = ui.bookmark:isPageBookmarked()
     local nav = {
-        { tr("Library", "本棚"), function()
-            local file = ui.document.file
-            ui:onClose()
-            ui:showFileManager(file)
-        end },
+        { tr("Close book", "本を閉じる"), function() ui.lite:closeBook() end },
         { tr("Contents", "目次"), function() ui:handleEvent(Event:new("ShowToc")) end },
         { has_bookmark and tr("Unmark", "しおり削除") or tr("Bookmark", "しおり追加"),
             function() ui:handleEvent(Event:new("ToggleBookmark")) end },
         { tr("Bookmarks", "しおり一覧"), function() ui:handleEvent(Event:new("ShowBookmark")) end },
         { tr("Search", "本文検索"), function() ui:handleEvent(Event:new("ShowFulltextSearchInput")) end },
-        { tr("Commands", "コマンド"), function() require("lite/commands").show(ui) end },
+        { tr("Settings", "設定"), function() ReaderPanel.showSettings(ui) end },
     }
     local suffix = ui.document.file:lower():match("%.(%w+)$")
     if ui.lite.is_image_book or suffix == "cbz" or suffix == "cbr" or suffix == "cbt" then
@@ -330,6 +309,30 @@ function ReaderPanel.show(ui)
     }
     require("ui/uimanager"):show(panel)
     return true
+end
+
+-- How the book looks. Opened from the panel above, which stays low to leave the page visible.
+function ReaderPanel.showSettings(ui)
+    local panel
+    local function get_panel() return panel end
+    panel = Panel:new{
+        rows_func = function()
+            local rows = (ui.rolling and not ui.lite.is_image_book and textRows or pageRows)(ui, get_panel)
+            for _, row in ipairs(common.orientationRows(get_panel)) do
+                table.insert(rows, row)
+            end
+            table.insert(rows, statusBarRow(ui))
+            for _, row in ipairs(common.lightRows(ui)) do
+                table.insert(rows, row)
+            end
+            return rows
+        end,
+        nav = {
+            { tr("Back", "戻る"), function() ReaderPanel.show(ui) end },
+            { tr("Done", "閉じる"), function() end },
+        },
+    }
+    UIManager:show(panel)
 end
 
 return ReaderPanel

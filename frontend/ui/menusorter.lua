@@ -32,6 +32,7 @@ function MenuSorter:readMSSettings(config_prefix)
 end
 
 function MenuSorter:mergeAndSort(config_prefix, item_table, order)
+    require("lite/systemitems").remove(item_table)
     local user_order = self:readMSSettings(config_prefix)
     if user_order then
         for user_order_id, user_order_item in pairs(user_order) do

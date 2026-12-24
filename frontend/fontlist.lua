@@ -170,6 +170,7 @@ function FontList:_readList(dir, mark)
                 return
             end
         end
+        require("lite/inputpump").pump()
         local fi = collectFaceInfo(path)
         if not fi or not next(fi) then return end
         fi.change = attr.change

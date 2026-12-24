@@ -400,6 +400,15 @@ function BookInfoManager:getBookInfo(filepath, get_cover)
     end
 
     self.get_stmt:clearbind():reset() -- get ready for next query
+
+    -- The file has been replaced since (e.g. sent again by Calibre): have it read again
+    local attr = lfs.attributes(filepath)
+    local size, mtime = tonumber(bookinfo.filesize), tonumber(bookinfo.filemtime)
+    if attr and size and mtime and (size ~= attr.size or mtime ~= attr.modification) then
+        if bookinfo.cover_bb then bookinfo.cover_bb:free() end
+        self:deleteBookInfo(filepath)
+        return nil
+    end
     return bookinfo
 end
 

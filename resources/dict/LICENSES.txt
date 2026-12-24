@@ -1,0 +1,7 @@
+ejdict: EJDict-hand, public domain (CC0 1.0)
+    https://github.com/kujirahand/EJDict
+
+jawiktionary: made from Wiktionary in Japanese by its contributors, under CC BY-SA 4.0
+    https://ja.wiktionary.org/  https://creativecommons.org/licenses/by-sa/4.0/
+    Extracted by wiktextract (https://kaikki.org/jawiktionary/). Changed: only the
+    meanings of the Japanese words are kept, and long ones are shortened.

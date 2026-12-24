@@ -23,7 +23,8 @@ local reader_entries = {
 local common_entries = {
     { tr("Dictionary", "辞書"), "dictionary_settings" },
     { tr("Taps and gestures", "タップとジェスチャー"), "taps_and_gestures" },
-    { tr("Screen", "画面（回転・リフレッシュ・スリープ）"), "screen" },
+    { require("device"):isAndroid() and tr("Screen", "画面（回転・リフレッシュ）")
+        or tr("Screen", "画面（回転・リフレッシュ・スリープ）"), "screen" },
     { tr("Network", "ネットワーク"), "network" },
     { tr("Plugin management", "プラグイン管理"), "plugin_management" },
     { tr("Language", "言語"), "language" },

@@ -4,6 +4,7 @@ leaves the text visible above it while settings are changed.
 
 `rows_func` returns an array of rows, each being one of:
     { step = "Label", get = func, dec = func|nil, inc = func|nil, tap = func|nil }
+      (with first = { "Text", func } and last = { "Text", func }: buttons on both ends)
     { choice = "Label", get = func, options = { { "Text", value }, ... }, set = func(value) }
     { link = "Label", get = func, tap = func }
 `header_func`, optional, returns a widget shown above the rows.
@@ -69,7 +70,7 @@ function Panel:build()
     -- Everything is measured in units of a 6" screen: two columns as soon as each
     -- of them is still comfortable (large or rotated screens).
     local unit_width = screen_w / Screen:scaleBySize(100) * 100
-    local columns = unit_width >= 800 and 2 or 1
+    local columns = unit_width >= 800 and #rows > 1 and 2 or 1
     local per_column = math.ceil(#rows / columns)
     local padding = Size.padding.large
     local column_gap = columns > 1 and Screen:scaleBySize(30) or 0
@@ -161,17 +162,25 @@ end
 
 function Panel:buildRow(row)
     local label = row.step or row.choice or row.link
-    local label_width = math.floor(self.row_width * 0.34)
+    local label_width = label == "" and 0 or math.floor(self.row_width * 0.34)
     local controls_width = self.row_width - label_width
     local height = self.row_height - 2 * Size.padding.small
     local controls = HorizontalGroup:new{}
 
     if row.step then
-        local side = math.floor(controls_width * 0.24)
+        local side = math.floor(controls_width * (row.first and 0.19 or 0.24))
+        local middle = controls_width - (row.first and 4 or 2) * side
+        if row.first then
+            table.insert(controls, self:buildButton(row.first[1], side, height, self:wrap(row.first[2])))
+        end
         table.insert(controls, self:buildButton(row.dec_text or "−", side, height, self:wrap(row.dec), { bold = not row.dec_text }))
-        table.insert(controls, self:buildButton(row.get(), controls_width - 2 * side, height,
-            row.tap and function() self:onClose() row.tap() end or function() end, { bordersize = 0 }))
+        table.insert(controls, self:buildButton(row.get(), middle, height,
+            row.tap and function() self:onClose() row.tap() end or function() end,
+            { bordersize = row.is_number and Size.border.thin or 0 }))
         table.insert(controls, self:buildButton(row.inc_text or "＋", side, height, self:wrap(row.inc), { bold = not row.inc_text }))
+        if row.last then
+            table.insert(controls, self:buildButton(row.last[1], side, height, self:wrap(row.last[2])))
+        end
     elseif row.choice then
         local current = row.get()
         local width = math.floor(controls_width / #row.options)
@@ -198,14 +207,14 @@ function Panel:buildRow(row)
     return CenterContainer:new{
         dimen = Geom:new{ w = self.row_width, h = self.row_height },
         HorizontalGroup:new{
-            LeftContainer:new{
+            label ~= "" and LeftContainer:new{
                 dimen = Geom:new{ w = label_width, h = height },
                 TextWidget:new{
                     text = label,
                     face = Font:getFace("cfont", self.font_size),
                     max_width = label_width - Size.padding.default,
                 },
-            },
+            } or HorizontalSpan:new{ width = 0 },
             controls,
         },
     }
@@ -242,6 +251,8 @@ function Panel:applyPending()
     for _, func in pairs(pending) do
         func()
     end
+    -- Not only when the app is closed properly
+    if next(pending) then G_reader_settings:flush() end
 end
 
 function Panel:onShow()

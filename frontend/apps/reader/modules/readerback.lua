@@ -121,6 +121,11 @@ function ReaderBack:onBack()
         return true
     end
 
+    if Device:isAndroid() then
+        self.ui.lite:closeBook()
+        return true
+    end
+
     local back_in_reader = G_reader_settings:readSetting("back_in_reader", "previous_location")
     local back_to_exit = G_reader_settings:readSetting("back_to_exit", "prompt")
 

@@ -52,6 +52,7 @@ def overlay(payload: Path) -> str:
     for language in (payload / "l10n").iterdir():
         if language.is_dir() and language.name not in LANGUAGES:
             shutil.rmtree(language)
+    shutil.copytree(REPO / "resources/dict", payload / "resources/dict")
     revision = payload / "git-rev"
     text = f"{revision.read_text().strip()}_lite{LITE_VERSION}"
     revision.write_text(text + "\n", newline="\n")
@@ -107,9 +108,12 @@ def android(args):
             run(seven_zip, "x", "-y", f"-o{payload}", archive)
             archive.unlink()
             revision = overlay(payload)
-            items = sorted(item.name for item in payload.iterdir())
-            subprocess.run([seven_zip, "a", "-mx=9", "-ms=on", "-m0=lzma2", str(archive), *items],
-                           cwd=payload, check=True, stdout=subprocess.DEVNULL)
+            # "git-rev" goes last: if the first start is interrupted, what was extracted
+            # must not look complete
+            items = sorted(item.name for item in payload.iterdir() if item.name != "git-rev")
+            for part in (items, ["git-rev"]):
+                subprocess.run([seven_zip, "a", "-mx=9", "-ms=on", "-m0=lzma2", str(archive), *part],
+                               cwd=payload, check=True, stdout=subprocess.DEVNULL)
             with zipfile.ZipFile(unsigned, "w") as target:
                 for info in source.infolist():
                     name = info.filename

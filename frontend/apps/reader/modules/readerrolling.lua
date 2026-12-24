@@ -265,7 +265,9 @@ function ReaderRolling:onReadSettings(config)
     -- Set a callback to allow showing load and rendering progress
     -- (this callback will be cleaned up by cre.cpp closeDocument(),
     -- no need to handle it in :onCloseDocument() here.)
+    local pump = require("lite/inputpump").pump
     self.ui.document:setCallback(function(...)
+        pump()
         -- Catch and log any error happening in handleCallback(),
         -- as otherwise it would just silently abort (but beware
         -- having errors, this may flood crash.log)
@@ -287,6 +289,9 @@ function ReaderRolling:onCloseDocument()
     end
     UIManager:unschedule(self.onCheckDomStyleCoherence)
     UIManager:unschedule(self.onUpdatePos)
+    if self.reload_action then
+        UIManager:unschedule(self.reload_action)
+    end
 
     self.current_header_height = nil -- show unload progress bar at top
 
@@ -323,6 +328,20 @@ function ReaderRolling:onCheckDomStyleCoherence()
 end
 
 function ReaderRolling:showSuggestReloadConfirmBox(warn_txt)
+    if not warn_txt then
+        -- Nothing to lose: do it without asking, once the panel or menu is closed
+        if self.reload_action then UIManager:unschedule(self.reload_action) end
+        self.reload_action = function()
+            if not self.ui.document then return end
+            if UIManager:getTopmostVisibleWidget() == self.ui then
+                self.ui:reloadDocument()
+            else
+                UIManager:scheduleIn(0.5, self.reload_action)
+            end
+        end
+        UIManager:scheduleIn(0.5, self.reload_action)
+        return
+    end
     UIManager:show(ConfirmBox:new{
         text = T(_("Styles have changed in such a way that fully reloading the document may be needed for a correct rendering.\n%1Do you want to reload the document?"),
             warn_txt or ""),
@@ -1821,7 +1840,7 @@ function ReaderRolling:setupRerenderingAutomation()
                 local top_widget = UIManager:getTopmostVisibleWidget() or {}
                 if top_widget.name == "ReaderUI" then
                     if not next_step_not_before then -- start counting from now
-                        next_step_not_before = UIManager:getTime() + time.s(3)
+                        next_step_not_before = UIManager:getTime() + time.s(self.quick_layout and 0 or 3)
                     else
                         if UIManager:getTime() >= next_step_not_before then
                             self._stepRerenderingAutomation(self.RENDERING_STATE.FULL_RENDERING_IN_BACKGROUND)
@@ -1899,13 +1918,14 @@ function ReaderRolling:setupRerenderingAutomation()
                         -- Otherwise, no background rerendering needed, or the subprocess died: go on with the reload.
                         -- We're done with background stuff and icon animations: reallow standby
                         self.rendering_state = self.RENDERING_STATE.DO_RELOAD_DOCUMENT
+                        require("lite/quicklayout").is_reload = true
                         self.ui:reloadDocument(nil, true) -- seamless reload (no infomsg, no flash)
                     end
                     return
                 end
             end
         end
-        if self.rendering_state ~= prev_state then
+        if self.rendering_state ~= prev_state and not self.quick_layout then
             logger.dbg("_stepRerenderingAutomation", prev_state, ">", self.rendering_state)
             -- Have ReaderView redraw and refresh ReaderFlipping and our state icon, avoiding flashes
             UIManager:setDirty(self.view.dialog, "ui", self.view.flipping:getRefreshRegion())
@@ -1917,6 +1937,14 @@ function ReaderRolling:setupRerenderingAutomation()
 end
 
 function ReaderRolling:tearDownRerenderingAutomation()
+    if self.quick_layout and self._current_rerendering_pid and shared_state[1] ~= 0
+            and self.rendering_state ~= self.RENDERING_STATE.DO_RELOAD_DOCUMENT then
+        -- Closed before the finished layout could be shown: have it stored for the next time
+        shared_state[2] = 1
+        self:_waitOrKillCurrentRerenderingSubprocess(true)
+        self.rendering_state = self.RENDERING_STATE.DO_RELOAD_DOCUMENT -- (keeps the cache file)
+        self.ui.doc_settings:saveSetting("lite_layout", self.quick_layout)
+    end
     if self._stepRerenderingAutomation then
         UIManager:unschedule(self._stepRerenderingAutomation)
         self._stepRerenderingAutomation = nil
@@ -1950,6 +1978,7 @@ function ReaderRolling:_rerenderInBackground()
         self.ui.document:enablePartialRerendering(false) -- we want a full render
 
         -- Rerender: this will take some time
+        self.ui.document:setLayoutHinting(true)
         self.ui.document._document:renderDocument()
 
         -- We could check if we would get "Styles have changed...fully reloading the document may be needed"
